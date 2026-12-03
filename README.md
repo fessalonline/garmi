@@ -105,6 +105,7 @@ The full example workspace is in [`examples/hello`](examples/hello).
 - [Architecture](docs/architecture.md), which summarises the handbook in [`project.md`](project.md)
 - [AI integration](docs/ai-integration.md)
 - [Architecture Decision Records](docs/adr/)
+- [Launch checklist](docs/launch-checklist.md)
 - [API reference on pkg.go.dev](https://pkg.go.dev/garmi.dev/garmi)
 
 ## Versioning
@@ -117,7 +118,8 @@ will mean updating your imports.
 
 Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). The
 [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/fessalonline/garmi) runs weekly,
-and we track its score as a baseline. Branch protection and signed releases are planned follow-ups.
+and we track its score as a baseline. The remaining launch steps, such as branch protection,
+signed releases and tagging `v0.1.0`, are tracked in the [launch checklist](docs/launch-checklist.md).
 
 ## Contributing
 

@@ -100,17 +100,13 @@ Go uses semantic import versioning. From v2, the module path gets a major-versio
 
 v0 and v1 need no suffix. Breaking changes are allowed in v0 minor releases.
 
-## 6. Launch follow-ups (OpenSSF Scorecard)
+## 6. Launch follow-ups
 
-The Scorecard workflow (`.github/workflows/scorecard.yml`) tracks the project's baseline score.
-The launch covers the **License** and **Security-Policy** checks. These follow-ups remain:
+The remaining launch steps, in order, are tracked in the
+[launch checklist](launch-checklist.md):
 
-- **Branch protection on `main`**: require pull requests, one approving review, and the `ci` and
-  DCO status checks. Block force-pushes.
-- **Signed releases**: sign tags (`git tag -s`) and attach signed artefacts, using Sigstore or
-  cosign and SLSA provenance from a release workflow.
-- **Pinned dependencies**: pin the actions in `ci.yml` to commit SHAs, as `scorecard.yml` and
-  `dco.yml` already do.
-- **DCO GitHub App**: install it from <https://github.com/apps/dco> and make it a required check.
-- **Private vulnerability reporting**: turn it on under *Settings → Code security*. SECURITY.md
-  relies on it.
+- acquiring the domain;
+- making the repository public;
+- the GitHub settings: private vulnerability reporting, the DCO App, Discussions and labels;
+- the `v0.1.0` tag;
+- the OpenSSF Scorecard follow-ups: branch protection, signed releases and pinned actions.
