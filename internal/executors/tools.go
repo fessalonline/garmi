@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -41,16 +42,75 @@ var ErrGoNotAvailable = errors.New("go toolchain not available: install Go 1.24+
 // LookPath is exec.LookPath, replaceable in tests.
 var LookPath = exec.LookPath
 
-// Command returns how to invoke the tool: the binary on PATH if present,
-// otherwise `go run <package>@<version>` (which needs the go command).
+// ToolCacheDir returns the directory that holds pinned tool builds
+// (<user cache dir>/garmi/tools), replaceable in tests.
+var ToolCacheDir = func() (string, error) {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "garmi", "tools"), nil
+}
+
+// cached returns the path of the pinned build made by Ensure, if it exists.
+func (t Tool) cached() (string, bool) {
+	dir, err := ToolCacheDir()
+	if err != nil {
+		return "", false
+	}
+	p := filepath.Join(dir, t.Binary+"@"+t.Version, t.Binary+exeSuffix())
+	if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+		return p, true
+	}
+	return p, false
+}
+
+// Command returns how to invoke the tool: the binary on PATH if present, then
+// a pinned build made by Ensure, otherwise `go run <package>@<version>`
+// (which needs the go command and asks the module proxy on every start).
 func (t Tool) Command() ([]string, error) {
 	if p, err := LookPath(t.Binary); err == nil {
+		return []string{p}, nil
+	}
+	if p, ok := t.cached(); ok {
 		return []string{p}, nil
 	}
 	if _, err := LookPath("go"); err != nil {
 		return nil, fmt.Errorf("%s is not on PATH and %w", t.Binary, ErrGoNotAvailable)
 	}
 	return []string{"go", "run", t.Package + "@" + t.Version}, nil
+}
+
+// Ensure returns a command that runs the tool without going through
+// `go run`: the binary on PATH, or the pinned build in ToolCacheDir, which it
+// installs with `go install <package>@<version>` the first time. Use it for
+// tools that are started repeatedly, such as Air, so only the first start
+// needs the network.
+func (t Tool) Ensure(ctx context.Context, out io.Writer) ([]string, error) {
+	if p, err := LookPath(t.Binary); err == nil {
+		return []string{p}, nil
+	}
+	p, ok := t.cached()
+	if ok {
+		return []string{p}, nil
+	}
+	if p == "" {
+		return nil, fmt.Errorf("%s: no user cache directory to install it into; put %s on PATH", t.Describe(), t.Binary)
+	}
+	if _, err := LookPath("go"); err != nil {
+		return nil, fmt.Errorf("%s is not on PATH and %w", t.Binary, ErrGoNotAvailable)
+	}
+	fmt.Fprintf(out, "installing %s into %s (first run only)\n", t.Describe(), filepath.Dir(p))
+	cmd := exec.CommandContext(ctx, "go", "install", t.Package+"@"+t.Version)
+	cmd.Env = append(os.Environ(), "GOBIN="+filepath.Dir(p))
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("installing %s: %w", t.Describe(), err)
+	}
+	if _, ok := t.cached(); !ok {
+		return nil, fmt.Errorf("installing %s: %s was not created", t.Describe(), p)
+	}
+	return []string{p}, nil
 }
 
 // Describe returns the command as a string for cache keys and logs; it uses

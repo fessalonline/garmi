@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +61,18 @@ func TestSummarizeTestJSON(t *testing.T) {
 	assert.Contains(t, out.String(), "b_test.go:9: boom")
 }
 
+// isolateToolCache points ToolCacheDir at an empty temporary directory.
+func isolateToolCache(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	orig := ToolCacheDir
+	t.Cleanup(func() { ToolCacheDir = orig })
+	ToolCacheDir = func() (string, error) { return dir, nil }
+	return dir
+}
+
 func TestToolCommandFallsBackToPinnedGoRun(t *testing.T) {
+	isolateToolCache(t)
 	orig := LookPath
 	t.Cleanup(func() { LookPath = orig })
 	notFound := func(string) (string, error) { return "", exec.ErrNotFound }
@@ -79,6 +91,45 @@ func TestToolCommandFallsBackToPinnedGoRun(t *testing.T) {
 	_, err = ToolTempl.Command()
 	assert.ErrorIs(t, err, ErrGoNotAvailable)
 	assert.Contains(t, err.Error(), "templ is not on PATH")
+}
+
+func TestToolPrefersPinnedBuild(t *testing.T) {
+	dir := isolateToolCache(t)
+	orig := LookPath
+	t.Cleanup(func() { LookPath = orig })
+	LookPath = func(name string) (string, error) {
+		if name == "go" {
+			return "/usr/bin/go", nil
+		}
+		return "", exec.ErrNotFound
+	}
+	bin := filepath.Join(dir, "air@"+ToolAir.Version, "air"+exeSuffix())
+	require.NoError(t, os.MkdirAll(filepath.Dir(bin), 0o755))
+	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755))
+
+	tests := []struct {
+		name string
+		get  func() ([]string, error)
+	}{
+		{"Command", ToolAir.Command},
+		{"Ensure", func() ([]string, error) { return ToolAir.Ensure(context.Background(), io.Discard) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			argv, err := tc.get()
+			require.NoError(t, err)
+			assert.Equal(t, []string{bin}, argv)
+		})
+	}
+}
+
+func TestToolEnsureWithoutGo(t *testing.T) {
+	isolateToolCache(t)
+	orig := LookPath
+	t.Cleanup(func() { LookPath = orig })
+	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	_, err := ToolAir.Ensure(context.Background(), io.Discard)
+	assert.ErrorIs(t, err, ErrGoNotAvailable)
 }
 
 func TestSSRBuildWritesManifest(t *testing.T) {

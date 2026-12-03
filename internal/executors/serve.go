@@ -132,10 +132,12 @@ func (d DevServe) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.
 	var wg sync.WaitGroup
 	errc := make(chan error, 1)
 
-	// Air: build and run the app, restarting on Go changes.
-	air, err := ToolAir.Command()
+	// Air: build and run the app, restarting on Go changes. Ensure avoids
+	// `go run air@version`, which asks the module proxy on every start.
+	air, err := ToolAir.Ensure(ctx, out)
 	if err != nil {
-		return err
+		_ = ln.Close()
+		return fmt.Errorf("dev-serve: Air (%s) is needed for live reload: %w", ToolAir.Describe(), err)
 	}
 	cmd := exec.CommandContext(ctx, air[0], append(air[1:], "-c", "dist/dev/air.toml")...)
 	cmd.Dir = dir
