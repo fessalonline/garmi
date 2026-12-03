@@ -12,7 +12,7 @@ func newLintCommand(g *globals) *cobra.Command {
 	cmd := &cobra.Command{Use: "lint", Short: "Static checks for the workspace"}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "boundaries",
-		Short: "Enforce module boundaries declared with modkit.ModuleDef",
+		Short: "Enforce module boundaries of hand-written and inferred modules",
 		Long: `Boundaries parses every Go package in the workspace and rejects:
   - use of a feature's symbols that its ModuleDef does not export,
   - imports of another feature's implementation packages,

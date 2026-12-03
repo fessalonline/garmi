@@ -471,14 +471,19 @@ bounded contexts is acceptable and preferable to coupling them.
 1. A module may only use symbols listed in another module's `Exports`.
 2. A feature package may not import another feature's implementation files.
 3. `pkg/platform` may not import any feature.
-4. A feature that uses another module must list it in `ModuleDef.Imports`.
+4. A feature that uses another module must list it in `ModuleDef.Imports` (inferred modules
+   import every feature they use).
+5. An inferred feature's `module_gen.go` and `new_gen.go` must match what `garmi g wire` would
+   write now; a missing, stale or unneeded generated file is a `generated` violation.
 
 `//go:use` entries are checked by `garmi g wire`, not by the linter: an entry that names another
 module's middleware resolves only if that module is in `Imports` and the middleware is in its
 `Exports`.
 
 The linter is a real analyzer (`internal/lint`). It parses every package with `go/parser`
-and treats any package with a package-level `modkit.ModuleDef` literal as a feature. A
+and treats any package with a package-level `modkit.ModuleDef` literal as a feature, as well as
+every package whose module `internal/modinfer` infers (§3); it infers from the source, so a new
+feature is checked before wire has run. A
 feature's public surface is computed from the literal: the module symbol, the `Exports`
 identifiers, local types in the signatures of exported constructors, and the method
 signatures of those types. Violations print `file:line:col: [rule] message` and a `hint:` with

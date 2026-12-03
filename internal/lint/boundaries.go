@@ -1,8 +1,10 @@
 // Package lint implements `garmi lint boundaries`: a static analyzer that
 // enforces module boundaries declared with modkit.ModuleDef.
 //
-// A "feature" is a package that declares a modkit.ModuleDef at package level.
-// Rules:
+// A "feature" is a package that declares a modkit.ModuleDef at package level,
+// or one whose module `garmi g wire` infers into module_gen.go (ADR 0007);
+// inferred modules are computed from the source with internal/modinfer, so
+// they are checked before wire has run. Rules:
 //
 //   - exports:  outside a feature, only symbols the feature exports may be
 //     used: the module itself, the identifiers listed in Exports, the types
@@ -13,12 +15,15 @@
 //   - imports:  a feature that uses another feature must list that module in
 //     its ModuleDef.Imports.
 //   - platform: packages under pkg/platform must not import any feature.
+//   - generated: module_gen.go and new_gen.go must match what `garmi g wire`
+//     would write now.
 //
 // The composition root (package main) wires providers and may use any symbol
 // of a feature's root package; test files are not checked.
 package lint
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -32,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fessalonline/garmi/internal/modinfer"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
@@ -40,10 +46,11 @@ const ModkitPath = "github.com/fessalonline/garmi/pkg/modkit"
 
 // Rule identifiers.
 const (
-	RuleExports  = "exports"
-	RuleImpl     = "impl"
-	RuleImports  = "imports"
-	RulePlatform = "platform"
+	RuleExports   = "exports"
+	RuleImpl      = "impl"
+	RuleImports   = "imports"
+	RulePlatform  = "platform"
+	RuleGenerated = "generated"
 )
 
 // Violation is one boundary problem.
@@ -89,6 +96,7 @@ type feature struct {
 	imports  []string // import paths of features listed in Imports
 	exported map[string]bool
 	pos      token.Position
+	inferred bool
 }
 
 type pkg struct {
@@ -98,6 +106,9 @@ type pkg struct {
 	name       string
 	files      []*ast.File
 	feature    *feature
+	project    *workspace.Project
+	projRel    string               // directory relative to the project root, slash; "." for the root
+	byName     map[string]*ast.File // non-test files by base name
 }
 
 type analyzer struct {
@@ -118,8 +129,14 @@ func Lint(ws *workspace.Workspace) (*Report, error) {
 			return nil, err
 		}
 	}
+	stale, err := a.inferModules()
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range a.sortedPkgs() {
-		if f := a.findFeature(p); f != nil {
+		if p.feature != nil {
+			a.feats = append(a.feats, p)
+		} else if f := a.findFeature(p); f != nil {
 			p.feature = f
 			a.feats = append(a.feats, p)
 		}
@@ -131,6 +148,7 @@ func Lint(ws *workspace.Workspace) (*Report, error) {
 	for _, fp := range a.feats {
 		rep.Features = append(rep.Features, fp.importPath)
 	}
+	rep.Violations = append(rep.Violations, stale...)
 	for _, p := range a.sortedPkgs() {
 		rep.Violations = append(rep.Violations, a.check(p)...)
 	}
@@ -190,12 +208,97 @@ func (a *analyzer) load(p *workspace.Project) error {
 		pk := a.pkgs[ip]
 		if pk == nil {
 			rel, _ := filepath.Rel(a.root, dir)
-			pk = &pkg{importPath: ip, dir: dir, rel: filepath.ToSlash(rel), name: f.Name.Name}
+			pr := filepath.ToSlash(relToProject)
+			pk = &pkg{importPath: ip, dir: dir, rel: filepath.ToSlash(rel), name: f.Name.Name, project: p, projRel: pr, byName: map[string]*ast.File{}}
 			a.pkgs[ip] = pk
 		}
 		pk.files = append(pk.files, f)
+		pk.byName[filepath.Base(fpath)] = f
 		return nil
 	})
+}
+
+// inferModules infers the module of every feature without a hand-written
+// ModuleDef, swaps the rendered module_gen.go and new_gen.go into its files,
+// and reports generated files on disk that are stale, missing or no longer
+// needed. Generated files of other packages are dropped from analysis.
+func (a *analyzer) inferModules() ([]Violation, error) {
+	byProject := map[*workspace.Project][]*modinfer.Package{}
+	for _, p := range a.sortedPkgs() {
+		byProject[p.project] = append(byProject[p.project], &modinfer.Package{
+			ImportPath: p.importPath, Rel: p.projRel, Name: p.name, Files: p.byName, Fset: a.fset})
+	}
+	mods := map[string]*modinfer.Module{}
+	var errs []error
+	for _, list := range byProject {
+		m, err := modinfer.Infer(list)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for ip, mod := range m {
+			mods[ip] = mod
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, fmt.Errorf("lint: %w", err)
+	}
+	var vs []Violation
+	for _, p := range a.sortedPkgs() {
+		var keep []*ast.File
+		for _, f := range p.files {
+			if !modinfer.Generated(filepath.Base(a.fset.Position(f.Package).Filename)) {
+				keep = append(keep, f)
+			}
+		}
+		p.files = keep
+		m := mods[p.importPath]
+		want := map[string][]byte{}
+		if m != nil {
+			src, err := modinfer.RenderModule(m)
+			if err != nil {
+				return nil, err
+			}
+			want[modinfer.ModuleFile] = src
+			if src, err = modinfer.RenderConstructors(m); err != nil {
+				return nil, err
+			} else if src != nil {
+				want[modinfer.CtorFile] = src
+			}
+		}
+		for _, name := range []string{modinfer.ModuleFile, modinfer.CtorFile} {
+			abs := filepath.Join(p.dir, name)
+			disk, err := os.ReadFile(abs)
+			onDisk := err == nil
+			rel := p.rel + "/" + name
+			pos := token.Position{Filename: rel, Line: 1, Column: 1}
+			hint := fmt.Sprintf("run `garmi g wire -p %s`", p.project.Name)
+			src, wanted := want[name]
+			switch {
+			case wanted && !onDisk:
+				vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: rel + " is missing", Hint: hint})
+			case wanted && !bytes.Equal(disk, src):
+				vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: rel + " is out of date", Hint: hint})
+			case !wanted && onDisk:
+				vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: rel + " is no longer needed", Hint: hint})
+			}
+			if wanted {
+				f, err := parser.ParseFile(a.fset, abs, src, parser.ParseComments|parser.SkipObjectResolution)
+				if err != nil {
+					return nil, err
+				}
+				p.files = append(p.files, f)
+			}
+		}
+		if m != nil {
+			mf := a.findFeature(&pkg{files: p.files[len(p.files)-len(want):]})
+			if mf == nil {
+				return nil, fmt.Errorf("lint: %s: rendered module has no ModuleDef", p.rel)
+			}
+			mf.inferred = true
+			p.feature = mf
+		}
+	}
+	return vs, nil
 }
 
 // buildable skips files excluded with a "//go:build ignore" constraint.
@@ -517,10 +620,13 @@ func (a *analyzer) check(p *pkg) []Violation {
 				if isMain || target.feature.exported[name] {
 					return true
 				}
+				how := fmt.Sprintf("add %s to the Exports of %s.%s", name, alias, target.feature.symbol)
+				if target.feature.inferred {
+					how = fmt.Sprintf("mark %s (or the type it returns) //go:expose in %s", name, target.rel)
+				}
 				vs = append(vs, Violation{Rule: RuleExports, Pos: a.pos(sel.Pos()),
 					Message: fmt.Sprintf("%s.%s is not exported by module %q", alias, name, target.feature.modName),
-					Hint: fmt.Sprintf("add %s to the Exports of %s.%s, or use an exported symbol: %s",
-						name, alias, target.feature.symbol, strings.Join(sortedSet(target.feature.exported), ", "))})
+					Hint:    fmt.Sprintf("%s, or use an exported symbol: %s", how, strings.Join(sortedSet(target.feature.exported), ", "))})
 				return true
 			})
 		}
