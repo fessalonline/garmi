@@ -12,4 +12,6 @@ breaking change.
 - `mvc`: `.gox` pages become routes with streaming SSR. `mobile`: device `Capabilities` (callers
   handle `ErrCapabilityNotAvailable`), with build-tagged `ios.go`, `android.go` and `desktop.go`.
 - `observe`: logging through `log/slog`. No `fmt.Println` in library code.
+- `config`: settings come from a `Source` through a `Reader`. No struct tags, no reflection, and
+  `Secret` values never print.
 - Every exported identifier has a doc comment, and sentinel errors are exported `Err…` variables.

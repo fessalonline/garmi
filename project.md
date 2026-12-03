@@ -45,7 +45,7 @@ compiled Go, all explicit."*
 │  Application runtime (pkg/)                                              │
 │  modkit (ModuleDef, Registry, fx lifecycle) · routing (router, tags)     │
 │  gox (frontmatter, parser, engines) · mvc · uow · tsmap · mobile         │
-│  observe (slog)                                                          │
+│  observe (slog) · config (layered settings, redacted secrets)            │
 ├──────────────────────────────────────────────────────────────────────────┤
 │  User application (composition root in cmd/<app>/main.go)                │
 │  feature modules: domain types + ports │ adapters (sqlc/ent/gorm, http)  │
@@ -133,6 +133,24 @@ Rationale: reflection-based containers (Nest, Spring, `dig` used as a resolver) 
 errors to startup, hide the dependency graph from tooling, and cost latency on boot. Explicit
 constructors keep the graph greppable, refactorable by `gopls`, and verifiable by the
 compiler. fx's lifecycle engine is mature and worth reusing; its resolver is not needed.
+
+### 4.1 Configuration
+
+[ADR 0006](docs/adr/0006-middleware-config-and-adapter-generators.md). `pkg/config` reads typed
+settings with no struct tags and no reflection, using only the standard library.
+
+- A `config.Source` looks up raw values by key. `config.OS()` reads the process environment,
+  `config.Map` is an in-memory source for tests, `config.DotEnv(path)` reads a `.env` file (a
+  missing file is empty), and `config.Layered(srcs...)` asks each source in order, so the first
+  one that has a key wins.
+- A `config.Reader` reads `String`, `Int`, `Bool`, `Duration`, `URL` and `Secret` values under a
+  prefix, each with a default. `Require` marks keys that must be set. `Err` reports every
+  missing (`ErrMissing`) or malformed (`ErrInvalid`) value at once.
+- `config.Secret` prints `***` through `fmt`, `log/slog` and JSON. `Reveal` returns the value.
+- A feature declares `type Config struct` and `func NewConfig(src config.Source) (Config, error)`
+  in its package and lists `NewConfig` in `Providers`. Keys carry the module's name as a prefix
+  (`PAYMENTS_BASE_URL`). `garmi g wire` builds it from the app's `Env config.Source` external, so
+  bad settings stop `Build` at startup instead of failing at request time.
 
 ---
 
