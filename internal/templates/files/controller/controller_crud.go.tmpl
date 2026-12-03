@@ -14,11 +14,13 @@ import (
 type [[ .Pascal ]]Controller struct {
 	svc *Service
 }
+[[- if .Explicit ]]
 
 // New[[ .Pascal ]]Controller constructs the controller.
 func New[[ .Pascal ]]Controller(svc *Service) *[[ .Pascal ]]Controller {
 	return &[[ .Pascal ]]Controller{svc: svc}
 }
+[[- end ]]
 
 // Show returns one [[ .EntityLower ]].
 //

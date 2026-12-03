@@ -252,3 +252,100 @@ func TestShow(t *testing.T) {
 		require.NoError(t, err, "go %s:\n%s", strings.Join(args, " "), out)
 	}
 }
+
+func TestGeneratorsInferredMode(t *testing.T) {
+	root, ctx := newWorkspace(t)
+	run(t, ctx, "app", Options{Name: "api"})
+	read := func(rel string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(root, rel))
+		require.NoError(t, err)
+		return string(b)
+	}
+
+	p := run(t, ctx, "module", Options{Name: "billing", Project: "api"})
+	assert.NotContains(t, paths(p), "apps/api/billing/module.go")
+	assert.NoFileExists(t, filepath.Join(root, "apps/api/billing/module.go"))
+	svc := read("apps/api/billing/service.go")
+	assert.Contains(t, svc, "//go:expose\ntype Service struct{}")
+	assert.NotContains(t, svc, "func NewService")
+	require.Len(t, p.After, 1)
+	assert.Equal(t, "garmi g wire -p api", p.After[0].Describe)
+
+	gen, _ := Lookup("module")
+	_, err := gen.Run(ctx(), Options{Name: "billing", Project: "api"})
+	assert.ErrorContains(t, err, `module "billing" already exists`)
+
+	p = run(t, ctx, "controller", Options{Name: "invoices", Project: "api", Module: "billing"})
+	ctl := read("apps/api/billing/invoices_controller.go")
+	assert.Contains(t, ctl, "type InvoicesController struct {\n\tsvc *Service\n}")
+	assert.NotContains(t, ctl, "func NewInvoicesController")
+	assert.Len(t, p.After, 1)
+
+	p = run(t, ctx, "service", Options{Name: "audit", Project: "api", Module: "billing"})
+	assert.NotContains(t, read("apps/api/billing/audit_service.go"), "func NewAuditService")
+	assert.Len(t, p.After, 1)
+
+	repo := run(t, ctx, "module", Options{Name: "ledger", Project: "api", WithRepository: true})
+	ledger := read("apps/api/ledger/service.go")
+	assert.Contains(t, ledger, "//go:expose\ntype Service struct {")
+	assert.NotContains(t, ledger, "func NewService")
+	assert.NotContains(t, paths(repo), "apps/api/ledger/module.go")
+
+	// Wire infers both modules and generates the constructors.
+	w := planFiles(run(t, ctx, "wire", Options{Project: "api"}))
+	assert.Contains(t, w["apps/api/billing/new_gen.go"], "func NewInvoicesController(svc *Service) *InvoicesController {")
+	assert.Contains(t, w["apps/api/billing/new_gen.go"], "func NewAuditService() *AuditService {")
+	assert.Contains(t, w["apps/api/ledger/new_gen.go"], "func NewService(repo Repository, work uow.UnitOfWork) *Service {")
+	assert.Contains(t, w["apps/api/billing/module_gen.go"], "Providers:   []any{NewAuditService, NewService},")
+	assert.Contains(t, w["apps/api/ledger/module_gen.go"], "Providers: []any{NewRepository, NewService},")
+
+	// An explicit module keeps hand-written constructors and lists.
+	run(t, ctx, "module", Options{Name: "legacy", Project: "api", Explicit: true})
+	p = run(t, ctx, "controller", Options{Name: "old", Project: "api", Module: "legacy"})
+	assert.Contains(t, read("apps/api/legacy/old_controller.go"), "func NewOldController(svc *Service) *OldController {")
+	assert.Contains(t, read("apps/api/legacy/module.go"), "Controllers: []any{NewOldController}")
+	assert.Empty(t, p.After)
+}
+
+func TestResourceInferred(t *testing.T) {
+	_, ctx := newWorkspace(t)
+	run(t, ctx, "app", Options{Name: "api"})
+	gen, _ := Lookup("resource")
+	p, err := gen.Run(ctx(), Options{Name: "invoices", Project: "api"})
+	require.NoError(t, err)
+	files := planFiles(p)
+	assert.NotContains(t, files, "apps/api/invoices/module.go")
+	assert.Contains(t, files["apps/api/invoices/service.go"], "//go:expose\ntype Service struct {")
+	assert.NotContains(t, files["apps/api/invoices/service.go"], "func NewService")
+	assert.NotContains(t, files["apps/api/invoices/invoices_controller.go"], "func NewInvoicesController")
+
+	p, err = gen.Run(ctx(), Options{Name: "invoices", Project: "api", Explicit: true})
+	require.NoError(t, err)
+	files = planFiles(p)
+	assert.Contains(t, files["apps/api/invoices/module.go"], "Exports:     []any{NewService},")
+	assert.Contains(t, files["apps/api/invoices/invoices_controller.go"], "func NewInvoicesController(svc *Service)")
+}
+
+func TestAdapterReplaceInferred(t *testing.T) {
+	root, ctx := adapterWorkspace(t, "", false)
+	run(t, ctx, "adapter", Options{Name: "smtp", Project: "api", Module: "notify", Port: "Mailer"})
+	// Expose the first adapter and use it from a test.
+	smtp := filepath.Join(root, "apps/api/notify/smtp.go")
+	b, err := os.ReadFile(smtp)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(smtp, []byte(strings.Replace(string(b), "func NewSmtp() Mailer {", "//\n//go:expose\nfunc NewSmtp() Mailer {", 1)), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/api/notify/uses_test.go"), []byte("package notify\n\nvar _ = NewSmtp\n"), 0o644))
+
+	gen, _ := Lookup("adapter")
+	_, err = gen.Run(ctx(), Options{Name: "ses", Project: "api", Module: "notify", Port: "Mailer"})
+	assert.ErrorContains(t, err, "NewSmtp already provides Mailer in apps/api/notify; pass --replace")
+
+	p := run(t, ctx, "adapter", Options{Name: "ses", Project: "api", Module: "notify", Port: "Mailer", Replace: true})
+	files := planFiles(p)
+	assert.Contains(t, files["apps/api/notify/smtp.go"], "func newSmtp() Mailer {")
+	assert.NotContains(t, files["apps/api/notify/smtp.go"], "//go:expose")
+	assert.Contains(t, files["apps/api/notify/uses_test.go"], "var _ = newSmtp", "tests are renamed too")
+	assert.Contains(t, files["apps/api/notify/ses.go"], "//go:expose\nfunc NewSes() Mailer {")
+	assert.Contains(t, strings.Join(p.Notes, "\n"), "NewSmtp is renamed newSmtp")
+}

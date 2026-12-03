@@ -452,7 +452,9 @@ the module has no such interface, the port is created in `domain.go` with one ex
 `--http` adds a JSON `do` helper whose base URL and timeout come from the module's `Config`
 (`<NAME>_BASE_URL`, required, and `<NAME>_TIMEOUT`, default 10s, added through
 `garmi g config`). A module has one provider per port: a second adapter is refused unless
-`--replace` swaps the entry in `Providers` (the old file stays). Mobile apps are refused.
+`--replace` swaps the entry in `Providers` (the old file stays). In an inferred module (§3),
+`--replace` instead renames the old constructor to its unexported form in every file of the
+package, tests included, and moves its `//go:expose` to the new one. Mobile apps are refused.
 
 ### 8.4 DDD-lite
 
@@ -500,11 +502,13 @@ are skipped.
 | `garmi new <ws> [--ai=claude,cursor,copilot,codex] [--garmi-path]` | Scaffold workspace; `--ai` also writes every target's AI files | 2 (AI: 3) |
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
+| `garmi g module <n> [--with-repository] [--explicit]` | Feature package whose module `garmi g wire` infers into `module_gen.go`; `--explicit` writes a `module.go` (§3) | ADR 0007 |
+| `garmi g wire -p <app> [--explain]` | `wire_gen.go`, routes, OpenAPI, and inferred `module_gen.go`/`new_gen.go`; `--explain` says why each entry was inferred (§3, §4) | ADR 0007 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
 | `garmi g adapter <n> -p <app> -m <module> --port <Port> [--http] [--replace]` | Adapter stubs for a port, optionally over HTTP (§8.3) | ADR 0006 |
 | `garmi g config <module> -p <app> [--key NAME:type[=default]]...` | Module settings read from the app's `Env` (§4.1) | ADR 0006 |
-| `garmi g resource <n> -p <app> [--web <web-app>]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
+| `garmi g resource <n> -p <app> [--web <web-app>] [--explicit]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
 | `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |
 | `garmi g migrate <src> --from=nestjs\|express\|nextjs -p <app> [--module m]` | NestJS modules → `ModuleDef` packages; Express routes → controllers; Next.js pages → `.gox` | 4 |

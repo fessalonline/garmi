@@ -17,7 +17,7 @@ func TestMiddlewarePlans(t *testing.T) {
 	run(t, ctx, "app", Options{Name: "web", Kind: "web"})
 	run(t, ctx, "app", Options{Name: "shared", Kind: "lib"})
 	for _, app := range []string{"api", "web", "shared"} {
-		run(t, ctx, "module", Options{Name: "auth", Project: app})
+		run(t, ctx, "module", Options{Name: "auth", Project: app, Explicit: true})
 	}
 	dir := map[string]string{"api": "apps/api/auth", "web": "apps/web/auth", "shared": "libs/shared/auth"}
 
@@ -56,8 +56,8 @@ func TestMiddlewarePlans(t *testing.T) {
 		},
 		{
 			name: "recover in a library", opts: Options{Name: "recover", Project: "shared", Module: "auth", Template: "recover"},
-			wantFile: "recover.go", wantIn: []string{"http.Error(w, http.StatusText(http.StatusInternalServerError)", "run `garmi g wire` in the apps that import this module"},
-			wantAfter: nil,
+			wantFile: "recover.go", wantIn: []string{"http.Error(w, http.StatusText(http.StatusInternalServerError)"},
+			wantAfter: []string{"garmi g wire -p shared"}, // a library's wire writes only inferred modules
 		},
 	}
 	for _, tc := range tests {

@@ -89,6 +89,7 @@ func genResource(ctx *Context, o Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	data["Explicit"] = o.Explicit
 	if err := checkFree(ctx, proj, data); err != nil {
 		return nil, err
 	}
@@ -126,8 +127,13 @@ func genResource(ctx *Context, o Options) (*Plan, error) {
 		wdata["APIEnv"] = strings.ToUpper(Snake(proj.Name)) + "_URL"
 		wdir := path.Join(web.proj.Rel, wdata["Pkg"].(string))
 		wctl := wdir + "/" + Snake(o.Name) + "_controller"
+		wdata["Explicit"] = o.Explicit
+		if o.Explicit {
+			if err := p.render(wdir+"/module.go", "resource/module.go", wdata); err != nil {
+				return nil, err
+			}
+		}
 		if err := renderAll(p, wdata, [][2]string{
-			{wdir + "/module.go", "resource/module.go"},
 			{wdir + "/domain.go", "resource/domain_client.go"},
 			{wdir + "/client.go", "resource/client.go"},
 			{wdir + "/client_test.go", "resource/client_test.go"},
@@ -169,6 +175,7 @@ func resourceData(proj *workspace.Project, name string) (map[string]any, error) 
 	data["Title"] = strings.ToUpper(words[:1]) + words[1:]
 	data["SiteImport"] = proj.GoModule
 	data["ClientMode"] = false
+	data["Explicit"] = false
 	for _, v := range []string{data["EntityLower"].(string), data["PluralLower"].(string)} {
 		switch v {
 		case "form", "title", "path", "island":
@@ -193,8 +200,12 @@ func checkFree(ctx *Context, proj *workspace.Project, data map[string]any) error
 // create-table migration.
 func resourceModel(ctx *Context, p *Plan, proj *workspace.Project, data map[string]any) error {
 	dir := path.Join(proj.Rel, data["Pkg"].(string))
+	if data["Explicit"].(bool) {
+		if err := p.render(dir+"/module.go", "resource/module.go", data); err != nil {
+			return err
+		}
+	}
 	if err := renderAll(p, data, [][2]string{
-		{dir + "/module.go", "resource/module.go"},
 		{dir + "/domain.go", "resource/domain.go"},
 		{dir + "/service.go", "resource/service.go"},
 		{dir + "/service_test.go", "resource/service_test.go"},

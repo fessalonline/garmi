@@ -12,6 +12,7 @@ type [[ .Pascal ]]Controller struct {
 	svc *Service
 [[- end ]]
 }
+[[- if .Explicit ]]
 
 // New[[ .Pascal ]]Controller constructs the controller.
 [[- if .HasHello ]]
@@ -22,6 +23,7 @@ func New[[ .Pascal ]]Controller(svc *Service) *[[ .Pascal ]]Controller {
 func New[[ .Pascal ]]Controller() *[[ .Pascal ]]Controller {
 	return &[[ .Pascal ]]Controller{}
 }
+[[- end ]]
 [[- end ]]
 
 // Index handles GET [[ .Route ]].

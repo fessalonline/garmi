@@ -33,17 +33,17 @@ type Mailer interface {
 }
 `
 
-func adapterWorkspace(t *testing.T, garmiPath string) (string, func() *Context) {
+func adapterWorkspace(t *testing.T, garmiPath string, explicit bool) (string, func() *Context) {
 	t.Helper()
 	root, ctx := newWorkspaceAt(t, garmiPath)
 	run(t, ctx, "app", Options{Name: "api"})
-	run(t, ctx, "module", Options{Name: "notify", Project: "api"})
+	run(t, ctx, "module", Options{Name: "notify", Project: "api", Explicit: explicit})
 	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/api/notify/mailer.go"), []byte(mailerPort), 0o644))
 	return root, ctx
 }
 
 func TestAdapterStubs(t *testing.T) {
-	root, ctx := adapterWorkspace(t, "")
+	root, ctx := adapterWorkspace(t, "", true)
 	p := run(t, ctx, "adapter", Options{Name: "smtp", Project: "api", Module: "notify", Port: "Mailer"})
 	assert.Equal(t, []string{"apps/api/notify/smtp.go", "apps/api/notify/smtp_test.go", "apps/api/notify/module.go"}, paths(p))
 	src := string(p.Ops[0].Content)
@@ -87,7 +87,7 @@ func TestAdapterStubs(t *testing.T) {
 func TestAdapterCreatesPortAndHTTP(t *testing.T) {
 	root, ctx := newWorkspace(t)
 	run(t, ctx, "app", Options{Name: "api"})
-	run(t, ctx, "module", Options{Name: "payments", Project: "api"})
+	run(t, ctx, "module", Options{Name: "payments", Project: "api", Explicit: true})
 	p := run(t, ctx, "adapter", Options{Name: "stripe", Project: "api", Module: "payments", Port: "Charger", HTTP: true})
 	read := func(rel string) string {
 		b, err := os.ReadFile(filepath.Join(root, rel))
@@ -113,10 +113,10 @@ func TestAdapterCreatesPortAndHTTP(t *testing.T) {
 }
 
 func TestAdapterRefusals(t *testing.T) {
-	root, ctx := adapterWorkspace(t, "")
+	root, ctx := adapterWorkspace(t, "", true)
 	run(t, ctx, "mobile-app", Options{Name: "phone"})
 	run(t, ctx, "app", Options{Name: "old"})
-	run(t, ctx, "module", Options{Name: "notify", Project: "old"})
+	run(t, ctx, "module", Options{Name: "notify", Project: "old", Explicit: true})
 	mainGo := filepath.Join(root, "apps/old/cmd/old/main.go")
 	src, err := os.ReadFile(mainGo)
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestAdapterCompiles(t *testing.T) {
 	}
 	repo, err := filepath.Abs("../..")
 	require.NoError(t, err)
-	root, ctx := adapterWorkspace(t, repo)
+	root, ctx := adapterWorkspace(t, repo, false)
 	run(t, ctx, "module", Options{Name: "payments", Project: "api"})
 	run(t, ctx, "app", Options{Name: "web", Kind: "web"})
 	run(t, ctx, "module", Options{Name: "notify", Project: "web"})
@@ -172,14 +172,11 @@ func TestAdapterCompiles(t *testing.T) {
 		_, _, err := ApplyAll(root, &Plan{After: plan.After}, false, false, ctx().Now)
 		require.NoError(t, err)
 	}
-	// A service that depends on the port is wired to the adapter.
+	// A service that depends on the port is wired to the adapter: the
+	// inferred module picks up NewWelcome with no other edit.
 	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/api/notify/welcome.go"), []byte("package notify\n\ntype Welcome struct{ m Mailer }\n\nfunc NewWelcome(m Mailer) *Welcome { return &Welcome{m: m} }\n"), 0o644))
-	mod := filepath.Join(root, "apps/api/notify/module.go")
-	src, err := os.ReadFile(mod)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(mod, []byte(strings.Replace(string(src), "NewSmtp}", "NewSmtp, NewWelcome}", 1)), 0o644))
 	p := run(t, ctx, "wire", Options{Project: "api"})
-	assert.Contains(t, string(p.Ops[0].Content), "notifyWelcome := notify.NewWelcome(notifyMailer)")
+	assert.Contains(t, planFiles(p)["apps/api/cmd/api/wire_gen.go"], "notifyWelcome := notify.NewWelcome(notifyMailer)")
 
 	for _, dir := range []string{"apps/api", "apps/web"} {
 		for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}} {

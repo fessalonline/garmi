@@ -9,15 +9,21 @@ import (
 
 // Service is the [[ .Name ]] application service. Every use case runs in an
 // explicit unit of work whose session is passed to the repository.
+[[- if not .Explicit ]]
+//
+//go:expose
+[[- end ]]
 type Service struct {
 	repo Repository
 	work uow.UnitOfWork
 }
+[[- if .Explicit ]]
 
 // NewService constructs the Service.
 func NewService(repo Repository, work uow.UnitOfWork) *Service {
 	return &Service{repo: repo, work: work}
 }
+[[- end ]]
 
 // List returns every [[ .EntityLower ]], oldest first.
 func (s *Service) List(ctx context.Context) ([][[ .Entity ]], error) {

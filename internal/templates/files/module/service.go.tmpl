@@ -1,10 +1,16 @@
 package [[ .Pkg ]]
 
 // Service is the [[ .Name ]] application service.
+[[- if not .Explicit ]]
+//
+//go:expose
+[[- end ]]
 type Service struct{}
+[[- if .Explicit ]]
 
 // NewService constructs the Service.
 func NewService() *Service { return &Service{} }
+[[- end ]]
 
 // Hello returns a greeting.
 func (s *Service) Hello() string { return "hello from [[ .Name ]]" }

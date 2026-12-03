@@ -35,6 +35,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 		"module": {"module <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().BoolVar(&o.WithRepository, "with-repository", false, "scaffold a sqlc repository and a UnitOfWork-aware service")
+			c.Flags().BoolVar(&o.Explicit, "explicit", false, "write a hand-written module.go instead of letting garmi g wire infer module_gen.go")
 		}},
 		"controller": {"controller <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
@@ -69,6 +70,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 		"resource": {"resource <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Web, "web", "", "api target only: also generate pages in this web app that call the api")
+			c.Flags().BoolVar(&o.Explicit, "explicit", false, "write a hand-written module.go instead of letting garmi g wire infer module_gen.go")
 		}},
 		"wire": {"wire", cobra.NoArgs, func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)

@@ -2,6 +2,8 @@ package [[ .Pkg ]]
 
 // [[ .Pascal ]]Service is a [[ .Module ]] application service.
 type [[ .Pascal ]]Service struct{}
+[[- if .Explicit ]]
 
 // New[[ .Pascal ]]Service constructs the [[ .Pascal ]]Service.
 func New[[ .Pascal ]]Service() *[[ .Pascal ]]Service { return &[[ .Pascal ]]Service{} }
+[[- end ]]

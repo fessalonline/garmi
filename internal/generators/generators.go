@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -15,7 +16,7 @@ import (
 func init() {
 	register(Generator{Name: "workspace", Short: "Create a workspace (used by `garmi new`)", Run: genWorkspace})
 	register(Generator{Name: "app", Short: "Create a project: --kind api (default), web or lib", Run: genApp})
-	register(Generator{Name: "module", Short: "Create a feature module (--with-repository for a sqlc repository and UnitOfWork service)", Run: genModule})
+	register(Generator{Name: "module", Short: "Create a feature module, inferred by `garmi g wire` (--explicit for a module.go, --with-repository for a sqlc repository and UnitOfWork service)", Run: genModule})
 	register(Generator{Name: "controller", Short: "Create a controller with //go:route handlers in a module", Run: genController})
 	register(Generator{Name: "service", Short: "Create a service provider in a module", Run: genService})
 	register(Generator{Name: "page", Short: "Create a .gox page in a web app", Run: genPage})
@@ -187,14 +188,17 @@ func genModule(ctx *Context, o Options) (*Plan, error) {
 	}
 	pkg := PkgName(o.Name)
 	dir := path.Join(proj.Rel, pkg)
-	if exists(ctx.Root, path.Join(dir, "module.go")) {
+	if exists(ctx.Root, dir) {
 		return nil, fmt.Errorf("module %q already exists at %s", o.Name, dir)
 	}
 	data := featureData(proj, o.Name)
 	data["WithRepository"] = o.WithRepository
+	data["Explicit"] = o.Explicit
 	p := &Plan{}
-	if err := p.render(dir+"/module.go", "module/module.go", data); err != nil {
-		return nil, err
+	if o.Explicit {
+		if err := p.render(dir+"/module.go", "module/module.go", data); err != nil {
+			return nil, err
+		}
 	}
 	if o.WithRepository {
 		engine := o.Engine
@@ -226,7 +230,12 @@ func genModule(ctx *Context, o Options) (*Plan, error) {
 			}
 		}
 	}
-	p.Notes = append(p.Notes, fmt.Sprintf("run `garmi g wire --project %s` to wire the module into the app", proj.Name))
+	if o.Explicit {
+		p.Notes = append(p.Notes, fmt.Sprintf("run `garmi g wire --project %s` to wire the module into the app", proj.Name))
+	} else {
+		p.Notes = append(p.Notes, "the module is inferred into module_gen.go; mark what other modules may use with //go:expose")
+		addWireStep(ctx, p, proj)
+	}
 	return p, nil
 }
 
@@ -329,16 +338,23 @@ func hasRepositoryPort(root, dir string) bool {
 	return false
 }
 
+// addProvider adds item to a list of the feature's hand-written module.go.
+// An inferred module (no module.go) needs no edit: `garmi g wire` finds the
+// constructor itself.
 func addProvider(ctx *Context, p *Plan, dir, field, item string) error {
 	src, err := readFile(ctx.Root, dir+"/module.go")
-	if err != nil {
-		return err
-	}
+	planned := false
 	// Apply to the latest planned content if module.go is already in the plan.
 	for _, op := range p.Ops {
 		if op.Path == dir+"/module.go" {
-			src = op.Content
+			src, planned = op.Content, true
 		}
+	}
+	if !planned && errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if !planned && err != nil {
+		return err
 	}
 	out, changed, err := AddToModuleList(src, field, item)
 	if err != nil {
@@ -372,6 +388,7 @@ func genController(ctx *Context, o Options) (*Plan, error) {
 	data["Name"] = Kebab(o.Name)
 	data["Pascal"] = Pascal(o.Name)
 	data["Route"] = "/" + Kebab(o.Name)
+	data["Explicit"] = explicitModule(ctx.Root, dir)
 	svc, _ := readFile(ctx.Root, dir+"/service.go")
 	crud := bytes.Contains(svc, []byte("func (s *Service) Get(")) && bytes.Contains(svc, []byte("func (s *Service) Create("))
 	data["HasHello"] = bytes.Contains(svc, []byte("func (s *Service) Hello("))
@@ -388,7 +405,11 @@ func genController(ctx *Context, o Options) (*Plan, error) {
 	if err := addProvider(ctx, p, dir, "Controllers", "New"+Pascal(o.Name)+"Controller"); err != nil {
 		return nil, err
 	}
-	p.Notes = append(p.Notes, fmt.Sprintf("run `garmi g wire --project %s` to generate route registration", proj.Name))
+	if data["Explicit"].(bool) {
+		p.Notes = append(p.Notes, fmt.Sprintf("run `garmi g wire --project %s` to generate route registration", proj.Name))
+	} else {
+		addWireStep(ctx, p, proj)
+	}
 	return p, nil
 }
 
@@ -409,12 +430,17 @@ func genService(ctx *Context, o Options) (*Plan, error) {
 	data := featureData(proj, o.Module)
 	data["Pascal"] = Pascal(o.Name)
 	data["Module"] = Kebab(o.Module)
+	data["Explicit"] = explicitModule(ctx.Root, dir)
 	p := &Plan{}
 	if err := p.render(dir+"/"+Snake(o.Name)+"_service.go", "service/service.go", data); err != nil {
 		return nil, err
 	}
 	if err := addProvider(ctx, p, dir, "Providers", "New"+Pascal(o.Name)+"Service"); err != nil {
 		return nil, err
+	}
+	if !data["Explicit"].(bool) {
+		p.Notes = append(p.Notes, fmt.Sprintf("New%sService is generated in new_gen.go; mark the type //go:expose for other modules to use it", Pascal(o.Name)))
+		addWireStep(ctx, p, proj)
 	}
 	return p, nil
 }

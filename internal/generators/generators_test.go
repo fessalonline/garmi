@@ -182,7 +182,7 @@ func TestGeneratorsEndToEndPlans(t *testing.T) {
 	work, _ := os.ReadFile(filepath.Join(root, "go.work"))
 	assert.Contains(t, string(work), "use ./apps/api")
 
-	p := run(t, ctx, "module", Options{Name: "users", Project: "api", WithRepository: true})
+	p := run(t, ctx, "module", Options{Name: "users", Project: "api", WithRepository: true, Explicit: true})
 	assert.Contains(t, paths(p), "apps/api/users/sqlcdb/queries.sql.go")
 
 	p = run(t, ctx, "controller", Options{Name: "users", Project: "api", Module: "users"})

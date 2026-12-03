@@ -49,7 +49,7 @@ func TestParseConfigKey(t *testing.T) {
 func TestConfigGenerator(t *testing.T) {
 	root, ctx := newWorkspace(t)
 	run(t, ctx, "app", Options{Name: "api"})
-	run(t, ctx, "module", Options{Name: "payments", Project: "api"})
+	run(t, ctx, "module", Options{Name: "payments", Project: "api", Explicit: true})
 	read := func(rel string) string {
 		b, err := os.ReadFile(filepath.Join(root, rel))
 		require.NoError(t, err)
@@ -107,9 +107,9 @@ func TestConfigRefusals(t *testing.T) {
 	run(t, ctx, "app", Options{Name: "shared", Kind: "lib"})
 	run(t, ctx, "mobile-app", Options{Name: "phone"})
 	for _, app := range []string{"api", "old", "shared"} {
-		run(t, ctx, "module", Options{Name: "payments", Project: app})
+		run(t, ctx, "module", Options{Name: "payments", Project: app, Explicit: true})
 	}
-	run(t, ctx, "module", Options{Name: "custom", Project: "api"})
+	run(t, ctx, "module", Options{Name: "custom", Project: "api", Explicit: true})
 	require.NoError(t, os.WriteFile(filepath.Join(root, "apps/api/custom/config.go"), []byte("package custom\n\ntype Config struct{}\n"), 0o644))
 	// Apps from before ADR 0006 have no Env external.
 	for _, app := range []string{"old", "web"} {
@@ -142,7 +142,8 @@ func TestConfigRefusals(t *testing.T) {
 
 	// A library module needs no Env: the apps that import it supply one.
 	p := run(t, ctx, "config", Options{Name: "payments", Project: "shared", Keys: []string{"A"}})
-	assert.Contains(t, strings.Join(p.Notes, "\n"), "run `garmi g wire` in the apps that import this module")
+	require.Len(t, p.After, 1)
+	assert.Equal(t, "garmi g wire -p shared", p.After[0].Describe, "a library's wire writes only inferred modules")
 }
 
 func TestRemoveFromModuleListAndAddImport(t *testing.T) {

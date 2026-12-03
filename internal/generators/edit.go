@@ -125,17 +125,36 @@ func resolveProject(ws *workspace.Workspace, name string) (*workspace.Project, e
 }
 
 // moduleDir locates a feature directory (relative to the workspace root) in
-// the project; the feature must contain a module.go.
+// the project: one with a hand-written module.go, or with Go files whose
+// module `garmi g wire` infers (ADR 0007).
 func moduleDir(ws *workspace.Workspace, p *workspace.Project, module string) (string, error) {
 	if module == "" {
 		return "", errors.New("--module is required")
 	}
 	rel := path.Join(p.Rel, PkgName(module))
-	if !exists(ws.Root, path.Join(rel, "module.go")) {
-		return "", fmt.Errorf("module %q not found: %s/module.go does not exist (create it with `garmi g module %s --project %s`)", module, rel, module, p.Name)
+	if !featureDir(ws.Root, rel) {
+		return "", fmt.Errorf("module %q not found: %s has no Go files (create it with `garmi g module %s --project %s`)", module, rel, module, p.Name)
 	}
 	return rel, nil
 }
+
+// featureDir reports whether rel holds a module.go or any non-test Go file.
+func featureDir(root, rel string) bool {
+	if exists(root, path.Join(rel, "module.go")) {
+		return true
+	}
+	names, _ := readDir(root, rel)
+	for _, n := range names {
+		if strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			return true
+		}
+	}
+	return false
+}
+
+// explicitModule reports whether the feature at dir declares its module by
+// hand in module.go; otherwise `garmi g wire` infers it.
+func explicitModule(root, dir string) bool { return exists(root, path.Join(dir, "module.go")) }
 
 func sortedUnique(s []string) []string {
 	sort.Strings(s)

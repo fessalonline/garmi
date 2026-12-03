@@ -106,17 +106,22 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
+	p := &Plan{}
+	if err := inferModules(proj, pkgs, p, o.Explain); err != nil {
+		return nil, err
+	}
 	mainPkg := pkgs[proj.GoModule+"/cmd/"+proj.Name]
 	if mainPkg == nil || mainPkg.name != "main" {
+		if proj.Config != nil && proj.Config.Kind == "lib" {
+			// A library has no composition root: write its inferred modules
+			// only; the apps that import it wire their constructors.
+			p.Notes = append(p.Notes, fmt.Sprintf("%s is a library: wrote its inferred modules only; run `garmi g wire` in the apps that import it", proj.Name))
+			return p, nil
+		}
 		return nil, fmt.Errorf("composition root %s (package main) not found", mainRel)
 	}
 	externals, err := findExternals(mainPkg)
 	if err != nil {
-		return nil, err
-	}
-
-	p := &Plan{}
-	if err := inferModules(proj, pkgs, p, o.Explain); err != nil {
 		return nil, err
 	}
 

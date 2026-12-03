@@ -24,8 +24,8 @@ func TestResourceShapes(t *testing.T) {
 		wantAfter []string
 	}{
 		{
-			name: "web app: MVC",
-			opts: Options{Name: "products", Project: "web"},
+			name: "web app: MVC, explicit module",
+			opts: Options{Name: "products", Project: "web", Explicit: true},
 			wantFiles: []string{
 				"apps/web/products/module.go", "apps/web/products/service.go", "apps/web/products/repository_sqlc.go",
 				"apps/web/products/products_controller.go", "apps/web/products/products_controller_test.go",
@@ -38,7 +38,7 @@ func TestResourceShapes(t *testing.T) {
 			name:      "api app: JSON",
 			opts:      Options{Name: "invoices", Project: "api"},
 			wantFiles: []string{"apps/api/invoices/invoices_controller.go", "apps/api/invoices/service.go", "apps/api/invoices/sqlcdb/queries.sql.go"},
-			notFiles:  []string{"apps/api/invoices/views.go", "apps/web/invoices/module.go"},
+			notFiles:  []string{"apps/api/invoices/views.go", "apps/api/invoices/module.go", "apps/web/invoices/module.go"},
 			wantAfter: []string{"garmi g wire -p api"},
 		},
 		{

@@ -70,12 +70,18 @@ func genMiddleware(ctx *Context, o Options) (*Plan, error) {
 	if err := addProvider(ctx, p, dir, "Providers", "New"+typ); err != nil {
 		return nil, err
 	}
+	share := fmt.Sprintf("after marking New%s //go:expose (the importing module is inferred, or lists %s.Module in its Imports)", typ, data["Pkg"])
+	where := dir
+	if explicitModule(ctx.Root, dir) {
+		share = fmt.Sprintf("after adding New%s to Exports here and %s.Module to that module's Imports", typ, data["Pkg"])
+		where = dir + "/module.go"
+	}
 	p.Notes = append(p.Notes,
 		fmt.Sprintf("app-wide: in cmd/<app>/main.go, call router.Use(container.%s.Wrap) before container.RegisterRoutes(router); Use applies to routes registered after it", data["Field"]),
-		fmt.Sprintf("one controller or route: add `//go:use %s` to the controller type or a //go:route method in %s; from another module, `//go:use %s.%s` after adding New%s to Exports here and %s.Module to that module's Imports",
-			typ, dir, data["Pkg"], typ, typ, data["Pkg"]))
+		fmt.Sprintf("one controller or route: add `//go:use %s` to the controller type or a //go:route method in %s; from another module, `//go:use %s.%s` %s",
+			typ, dir, data["Pkg"], typ, share))
 	if tmpl == "guard" {
-		p.Notes = append(p.Notes, fmt.Sprintf("the guard denies everything until you replace NewDeny%sPolicy in %s/module.go with a real %sPolicy adapter", typ, dir, typ))
+		p.Notes = append(p.Notes, fmt.Sprintf("the guard denies everything until you replace NewDeny%sPolicy (in %s) with a real %sPolicy adapter", typ, where, typ))
 	}
 	addWireStep(ctx, p, proj)
 	return p, nil
@@ -130,10 +136,12 @@ func declaresVar(ctx *Context, dir, name string) bool {
 	return false
 }
 
-// addWireStep runs `garmi g wire` for an app after the plan is written. A
-// library has no composition root; its consumers rewire instead.
+// addWireStep runs `garmi g wire` for a project after the plan is written.
+// For a library, wire writes only the inferred modules; the apps that import
+// it rewire their own constructors.
 func addWireStep(ctx *Context, p *Plan, proj *workspace.Project) {
-	if !exists(ctx.Root, path.Join(proj.Rel, "cmd", proj.Name, "main.go")) {
+	lib := proj.Config != nil && proj.Config.Kind == "lib"
+	if !exists(ctx.Root, path.Join(proj.Rel, "cmd", proj.Name, "main.go")) && !lib {
 		p.Notes = append(p.Notes, fmt.Sprintf("%s has no composition root; run `garmi g wire` in the apps that import this module", proj.Name))
 		return
 	}

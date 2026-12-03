@@ -239,7 +239,7 @@ func configPlan(ctx *Context, p *Plan, proj *workspace.Project, dir, module stri
 				p.Notes = append(p.Notes, fmt.Sprintf("add the new keys to the test environment in %s", test))
 			}
 		}
-	case exists(ctx.Root, dir+"/module.go"):
+	case featureDir(ctx.Root, dir):
 		data := featureData(proj, module)
 		data["Module"] = Kebab(module)
 		data["Prefix"] = configPrefix(module)

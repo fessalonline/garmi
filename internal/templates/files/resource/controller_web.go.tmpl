@@ -18,11 +18,13 @@ type [[ .Pascal ]]Controller struct {
 	store [[ .StoreType ]]
 	views *mvc.Views
 }
+[[- if .Explicit ]]
 
 // New[[ .Pascal ]]Controller constructs the controller.
 func New[[ .Pascal ]]Controller(store [[ .StoreType ]], views *mvc.Views) *[[ .Pascal ]]Controller {
 	return &[[ .Pascal ]]Controller{store: store, views: views}
 }
+[[- end ]]
 
 // Index lists every [[ .EntityLower ]].
 //

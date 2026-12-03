@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
+	"go/parser"
 	"go/token"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/fessalonline/garmi/internal/modinfer"
 )
 
 func init() {
@@ -93,12 +96,16 @@ func genAdapter(ctx *Context, o Options) (*Plan, error) {
 	}
 
 	// One provider per port per module.
-	feat, err := parseFeature(ctx.Root, pk)
-	if err != nil {
-		return nil, err
-	}
 	ctorName := "New" + typ
-	if feat != nil {
+	exposed := false
+	if !explicitModule(ctx.Root, dir) {
+		var err error
+		if exposed, err = replaceInferredProvider(ctx, p, pk, dir, o.Port, ctorName, o.Replace); err != nil {
+			return nil, err
+		}
+	} else if feat, err := parseFeature(ctx.Root, pk); err != nil {
+		return nil, err
+	} else if feat != nil {
 		for _, c := range feat.Providers {
 			if c.Result == (typeRef{Path: importPath, Name: o.Port}) && c.Ident != ctorName {
 				if !o.Replace {
@@ -118,7 +125,7 @@ func genAdapter(ctx *Context, o Options) (*Plan, error) {
 		}
 	}
 
-	a := adapterSpec{Pkg: pkgName, Type: typ, Name: Kebab(o.Name), Port: o.Port, Methods: methods, Imports: imports, HTTP: o.HTTP}
+	a := adapterSpec{Pkg: pkgName, Type: typ, Name: Kebab(o.Name), Port: o.Port, Methods: methods, Imports: imports, HTTP: o.HTTP, Exposed: exposed}
 	if o.HTTP {
 		prefix := configPrefix(o.Module)
 		upper := strings.ToUpper(Snake(o.Name))
@@ -245,6 +252,103 @@ func portMethods(pk *parsedPkg, port string) ([]portMethod, map[string]string, e
 	return nil, nil, nil
 }
 
+// replaceInferredProvider enforces one provider per port in an inferred
+// module. Another exported New* function returning the port is a conflict;
+// with replace it is renamed to its unexported form in every file of the
+// package, tests included, so it is no longer a provider, and its
+// //go:expose moves to the new constructor (reported as exposed).
+func replaceInferredProvider(ctx *Context, p *Plan, pk *parsedPkg, dir, port, ctorName string, replace bool) (bool, error) {
+	var old *ast.FuncDecl
+	for _, f := range pk.files {
+		if modinfer.Generated(path.Base(pk.fset.Position(f.Package).Filename)) {
+			continue
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Name.Name == ctorName || !strings.HasPrefix(fd.Name.Name, "New") || fd.Type.Results == nil {
+				continue
+			}
+			if id, ok := fd.Type.Results.List[0].Type.(*ast.Ident); ok && id.Name == port {
+				old = fd
+			}
+		}
+	}
+	if old == nil {
+		return false, nil
+	}
+	if !replace {
+		return false, fmt.Errorf("%s already provides %s in %s; pass --replace to swap it for %s (its file stays)", old.Name.Name, port, dir, ctorName)
+	}
+	oldName := old.Name.Name
+	newName := "new" + strings.TrimPrefix(oldName, "New")
+	exposed := false
+	names, err := readDir(ctx.Root, dir)
+	if err != nil {
+		return false, err
+	}
+	for _, n := range names {
+		if !strings.HasSuffix(n, ".go") || modinfer.Generated(n) {
+			continue
+		}
+		rel := dir + "/" + n
+		src, err := planned(ctx, p, rel)
+		if err != nil {
+			return false, err
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, rel, src, parser.ParseComments)
+		if err != nil {
+			return false, err
+		}
+		changed := false
+		ast.Inspect(f, func(x ast.Node) bool {
+			if id, ok := x.(*ast.Ident); ok && id.Name == oldName {
+				id.Name, changed = newName, true
+			}
+			return true
+		})
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || fd.Name.Name != newName || fd.Doc == nil {
+				continue
+			}
+			var keep []*ast.Comment
+			for _, c := range fd.Doc.List {
+				if strings.TrimSpace(c.Text) == modinfer.ExposeDirective {
+					exposed, changed = true, true
+					continue
+				}
+				keep = append(keep, c)
+			}
+			// Drop a "//" separator left before the removed directive.
+			if len(keep) > 0 && strings.TrimSpace(keep[len(keep)-1].Text) == "//" {
+				keep = keep[:len(keep)-1]
+			}
+			if len(keep) == 0 {
+				for i, cg := range f.Comments {
+					if cg == fd.Doc {
+						f.Comments = append(f.Comments[:i], f.Comments[i+1:]...)
+						break
+					}
+				}
+				fd.Doc = nil
+				continue
+			}
+			fd.Doc.List = keep
+		}
+		if !changed {
+			continue
+		}
+		var b bytes.Buffer
+		if err := format.Node(&b, fset, f); err != nil {
+			return false, fmt.Errorf("%s: %w", rel, err)
+		}
+		p.update(rel, b.Bytes())
+	}
+	p.Notes = append(p.Notes, fmt.Sprintf("%s replaces %s as the %s provider: %s is renamed %s, so it is no longer a provider; delete the old adapter's file when you no longer need it", ctorName, oldName, port, oldName, newName))
+	return exposed, nil
+}
+
 // addPort declares the port interface with one example method in the
 // module's domain.go, creating the file if needed.
 func addPort(ctx *Context, p *Plan, dir, pkg, port string) error {
@@ -271,6 +375,7 @@ type adapterSpec struct {
 	Imports                 map[string]string // name -> path, used by the port's signatures
 	HTTP                    bool
 	BaseField, TimeoutField string
+	Exposed                 bool // the constructor carries //go:expose
 }
 
 func (a adapterSpec) recv() string {
@@ -319,14 +424,18 @@ func (a adapterSpec) source() ([]byte, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "package %s\n\n", a.Pkg)
 	importBlock(&b, imports)
+	expose := ""
+	if a.Exposed {
+		expose = "//\n//go:expose\n"
+	}
 	if a.HTTP {
 		fmt.Fprintf(&b, "// %s implements %s over HTTP. Its methods are stubs that return an error\n// wrapping errors.ErrUnsupported until they are written; do sends the requests.\n", a.Type, a.Port)
 		fmt.Fprintf(&b, "type %s struct {\n\tbase *url.URL\n\thttp *http.Client\n}\n\n", a.Type)
-		fmt.Fprintf(&b, "// New%s returns the %s adapter for %s, configured from Config.\nfunc New%s(cfg Config) %s {\n\treturn &%s{base: cfg.%s, http: &http.Client{Timeout: cfg.%s}}\n}\n\n",
-			a.Type, a.Name, a.Port, a.Type, a.Port, a.Type, a.BaseField, a.TimeoutField)
+		fmt.Fprintf(&b, "// New%s returns the %s adapter for %s, configured from Config.\n%sfunc New%s(cfg Config) %s {\n\treturn &%s{base: cfg.%s, http: &http.Client{Timeout: cfg.%s}}\n}\n\n",
+			a.Type, a.Name, a.Port, expose, a.Type, a.Port, a.Type, a.BaseField, a.TimeoutField)
 	} else {
 		fmt.Fprintf(&b, "// %s implements %s. Its methods are stubs that return an error wrapping\n// errors.ErrUnsupported until they are written.\ntype %s struct{}\n\n", a.Type, a.Port, a.Type)
-		fmt.Fprintf(&b, "// New%s returns the %s adapter for %s.\nfunc New%s() %s {\n\treturn &%s{}\n}\n\n", a.Type, a.Name, a.Port, a.Type, a.Port, a.Type)
+		fmt.Fprintf(&b, "// New%s returns the %s adapter for %s.\n%sfunc New%s() %s {\n\treturn &%s{}\n}\n\n", a.Type, a.Name, a.Port, expose, a.Type, a.Port, a.Type)
 	}
 	fmt.Fprintf(&b, "var _ %s = (*%s)(nil)\n", a.Port, a.Type)
 	for _, m := range a.Methods {
