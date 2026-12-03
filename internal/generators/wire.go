@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fessalonline/garmi/internal/modinfer"
 	"github.com/fessalonline/garmi/internal/workspace"
 	"github.com/fessalonline/garmi/pkg/routing"
 )
@@ -114,6 +115,11 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 		return nil, err
 	}
 
+	p := &Plan{}
+	if err := inferModules(proj, pkgs, p, o.Explain); err != nil {
+		return nil, err
+	}
+
 	var feats []*wireFeature
 	byPath := map[string]*wireFeature{}
 	for _, ip := range sortedKeys(pkgs) {
@@ -204,7 +210,6 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 		return nil, err
 	}
 
-	p := &Plan{}
 	src, err := renderWire(proj, feats, steps, externals, uses, usesExt)
 	if err != nil {
 		return nil, err
@@ -251,6 +256,90 @@ func fieldName(pkg, typeName string) string {
 		return typeName
 	}
 	return pp + typeName
+}
+
+// inferModules renders module_gen.go and new_gen.go for every feature
+// without a hand-written ModuleDef (ADR 0007), adds them to the plan, and
+// swaps them into the parsed packages, so that parseFeature reads inferred
+// and hand-written modules alike. Stale generated files of packages that
+// are not inferred are removed.
+func inferModules(proj *workspace.Project, pkgs map[string]*parsedPkg, p *Plan, explain bool) error {
+	var list []*modinfer.Package
+	for _, ip := range sortedKeys(pkgs) {
+		pk := pkgs[ip]
+		rel := strings.TrimPrefix(strings.TrimPrefix(pk.dir, proj.Rel), "/")
+		if rel == "" {
+			rel = "."
+		}
+		list = append(list, &modinfer.Package{ImportPath: ip, Rel: rel, Name: pk.name, Files: pk.fileByName, Fset: pk.fset})
+	}
+	mods, err := modinfer.Infer(list)
+	if err != nil {
+		return fmt.Errorf("g wire: %w", err)
+	}
+	for _, ip := range sortedKeys(pkgs) {
+		pk := pkgs[ip]
+		m := mods[ip]
+		var replace []*ast.File
+		if m != nil {
+			msrc, err := modinfer.RenderModule(m)
+			if err != nil {
+				return fmt.Errorf("%s/%s: %w", pk.dir, modinfer.ModuleFile, err)
+			}
+			csrc, err := modinfer.RenderConstructors(m)
+			if err != nil {
+				return fmt.Errorf("%s/%s: %w", pk.dir, modinfer.CtorFile, err)
+			}
+			for _, g := range []struct {
+				name string
+				src  []byte
+			}{{modinfer.ModuleFile, msrc}, {modinfer.CtorFile, csrc}} {
+				rel := pk.dir + "/" + g.name
+				if g.src == nil {
+					if pk.fileByName[g.name] != nil {
+						p.remove(rel)
+					}
+					continue
+				}
+				p.generated(rel, g.src)
+				f, err := parser.ParseFile(pk.fset, rel, g.src, parser.ParseComments|parser.SkipObjectResolution)
+				if err != nil {
+					return fmt.Errorf("%s: %w", rel, err)
+				}
+				replace = append(replace, f)
+			}
+			p.Notes = append(p.Notes, m.Warnings...)
+			if explain {
+				for _, r := range m.Reasons {
+					p.Notes = append(p.Notes, fmt.Sprintf("%s: %s", pk.dir, r))
+				}
+			}
+		} else {
+			for _, name := range []string{modinfer.ModuleFile, modinfer.CtorFile} {
+				if pk.fileByName[name] != nil {
+					p.remove(pk.dir + "/" + name)
+				}
+			}
+		}
+		// Drop on-disk generated files; keep the fresh ones.
+		var files []*ast.File
+		for name := range pk.fileByName {
+			if modinfer.Generated(name) {
+				delete(pk.fileByName, name)
+			}
+		}
+		for _, f := range pk.files {
+			if !modinfer.Generated(path.Base(pk.fset.Position(f.Package).Filename)) {
+				files = append(files, f)
+			}
+		}
+		for _, f := range replace {
+			files = append(files, f)
+			pk.fileByName[path.Base(pk.fset.Position(f.Package).Filename)] = f
+		}
+		pk.files = files
+	}
+	return nil
 }
 
 // parseProject parses every non-test package of a project.

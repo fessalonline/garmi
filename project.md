@@ -95,6 +95,28 @@ Rules:
 4. **A module is the unit of encapsulation** that `garmi lint boundaries` enforces: another
    module may only use symbols that appear in this module's `Exports`.
 
+**Inferred modules** ([ADR 0007](docs/adr/0007-convention-inferred-modules-and-page-defaults.md)).
+A feature does not need a hand-written `module.go`. `garmi g wire` infers the `ModuleDef` from
+the package (`internal/modinfer`) and writes it to `<feature>/module_gen.go`:
+
+- A **feature** is a package directly under its project's root that declares an exported `New*`
+  function or a type that gets a generated constructor. `cmd`, `pages`, `layouts`, `views`,
+  `migrations`, `dist`, `internal`, `testdata`, `vendor`, `node_modules` and directories
+  starting with `.` or `_` are never features.
+- `Providers` are the exported `New*` functions (which must return a named type: a helper such
+  as `NewID() string` is an error) plus the generated constructors. Those returning a type
+  with `//go:route` methods are `Controllers`. `Name` is the package name.
+- `Exports` are the constructors marked `//go:expose`, or every provider of a type marked
+  `//go:expose`. Nothing else is exported; controllers never are.
+- `Imports` are the other features the package imports in Go.
+- A struct type gets a field-assigning `New<Type>` in `<feature>/new_gen.go` when the package
+  declares none and the type is a controller, its name ends in `Service`, or it is marked
+  `//go:provide`. Each field becomes a parameter, in declaration order. Writing `New<Type>` by
+  hand takes over; a type with an embedded or function-typed field is skipped with a note.
+- **A hand-written `ModuleDef` always wins**: the package is not inferred, and stale generated
+  files are removed. `garmi g migrate` and `garmi g graphql` still write explicit modules.
+- `garmi g wire --explain` prints why each entry was included.
+
 ---
 
 ## 4. Dependency injection strategy
@@ -124,6 +146,9 @@ g wire. DO NOT EDIT.` and are regenerated in place; hand-written files are never
   controller whose routes use middleware takes one more typed parameter per middleware, and
   each such route is registered on `r.Group("", m.Wrap, ...)` (see "Middleware" below).
 - `<app>/api/openapi.json`: an OpenAPI 3.1 skeleton of the routes.
+- `<feature>/module_gen.go` and `<feature>/new_gen.go` for inferred features (§3). Wire removes
+  them when they are no longer needed, and refuses to remove a file without the generated
+  header.
 
 Values the app supplies itself (a `*sql.DB`, `uow.UnitOfWork`, a logger) are fields of a
 hand-written `type Externals struct` in `cmd/<app>/main.go`. A constructor parameter resolves

@@ -301,6 +301,7 @@ type genOut struct {
 	Updated     []string `json:"updated"`
 	Overwritten []string `json:"overwritten"`
 	Unchanged   []string `json:"unchanged"`
+	Removed     []string `json:"removed"`
 	Notes       []string `json:"notes"`
 }
 
@@ -334,7 +335,7 @@ func (s *Server) generatorInvoke(_ context.Context, _ *sdk.CallToolRequest, in g
 		return nil, genOut{}, err
 	}
 	return nil, genOut{DryRun: in.DryRun, Created: nonNil(res.Created), Updated: nonNil(res.Updated), Overwritten: nonNil(res.Overwritten),
-		Unchanged: nonNil(res.Unchanged), Notes: nonNil(notes)}, nil
+		Unchanged: nonNil(res.Unchanged), Removed: nonNil(res.Removed), Notes: nonNil(notes)}, nil
 }
 
 // --- typecheck_gox and resolve_types --------------------------------------------------------

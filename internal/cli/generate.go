@@ -70,7 +70,10 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Web, "web", "", "api target only: also generate pages in this web app that call the api")
 		}},
-		"wire":           {"wire", cobra.NoArgs, projectFlag},
+		"wire": {"wire", cobra.NoArgs, func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			c.Flags().BoolVar(&o.Explain, "explain", false, "print why each entry of an inferred module_gen.go was included")
+		}},
 		"graphql":        {"graphql <name>", cobra.ExactArgs(1), projectFlag},
 		"wasm-component": {"wasm-component <name>", cobra.ExactArgs(1), projectFlag},
 		"mobile-app": {"mobile-app <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
@@ -155,6 +158,9 @@ func applyPlan(cmd *cobra.Command, root string, plan *generators.Plan, dryRun, f
 	}
 	for _, p := range res.Overwritten {
 		fmt.Fprintf(w, "%sOVERWRITE %s\n", prefix, p)
+	}
+	for _, p := range res.Removed {
+		fmt.Fprintf(w, "%sREMOVE %s\n", prefix, p)
 	}
 	for _, p := range res.Unchanged {
 		fmt.Fprintf(w, "%sUNCHANGED %s\n", prefix, p)
