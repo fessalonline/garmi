@@ -18,6 +18,9 @@ description: Build, run and troubleshoot Garmi iOS and Android apps (garmi mobil
 
 Rules:
 
+- `gomobile bind` requires `golang.org/x/mobile` in the bound module: once per mobile app or
+  library run `go get -tool golang.org/x/mobile/cmd/gobind` in its directory. Without it
+  `mobile-build` fails with `ErrGomobileModuleMissing` before invoking gomobile.
 - The `mobile-build` executor checks every prerequisite before invoking a toolchain and
   fails with one list of actionable errors (`ErrXcodeNotAvailable`,
   `ErrAndroidNDKNotAvailable`, …). Report that list to the user; never fake build output or

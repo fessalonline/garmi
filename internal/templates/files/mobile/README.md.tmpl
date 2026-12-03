@@ -13,6 +13,7 @@ in-process, and a native WebView shell shows them. Only pages whose frontmatter 
 | `ios/` | SwiftUI WKWebView shell (XcodeGen spec) |
 
 ```sh
+go get -tool golang.org/x/mobile/cmd/gobind  # once, in this directory: gomobile bind needs it in go.mod
 garmi mobile doctor                       # prerequisites
 garmi mobile dev [[ .Name ]]                       # desktop preview with live reload on :8090
 garmi mobile build --platform android [[ .Name ]]  # gomobile bind + Gradle → android/app/build/outputs/apk/debug

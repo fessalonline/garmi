@@ -122,6 +122,7 @@ func genMobileApp(ctx *Context, o Options) (*Plan, error) {
 		return nil, err
 	}
 	p.Notes = append(p.Notes,
+		fmt.Sprintf("gomobile needs golang.org/x/mobile in the app's go.mod: cd %s && go get -tool golang.org/x/mobile/cmd/gobind", rel),
 		"check prerequisites: garmi mobile doctor",
 		fmt.Sprintf("preview on the desktop: garmi mobile dev %s; build: garmi mobile build --platform ios|android %s", name, name))
 	return p, nil
@@ -144,7 +145,9 @@ func genMobileLib(ctx *Context, o Options) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	p.Notes = append(p.Notes, fmt.Sprintf("bind it: garmi mobile build --platform ios|android %s", data["Name"]))
+	p.Notes = append(p.Notes,
+		fmt.Sprintf("gomobile needs golang.org/x/mobile in the library's go.mod: cd %s && go get -tool golang.org/x/mobile/cmd/gobind", rel),
+		fmt.Sprintf("bind it: garmi mobile build --platform ios|android %s", data["Name"]))
 	return p, nil
 }
 

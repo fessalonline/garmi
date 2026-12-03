@@ -1,6 +1,7 @@
 package executors
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ var (
 	ErrAndroidNDKNotAvailable = errors.New("the Android NDK r26+ is not available: install it with `sdkmanager \"ndk;26.3.11579264\"` and set ANDROID_NDK_HOME (or keep it under $ANDROID_HOME/ndk)")
 	ErrJDKNotAvailable        = errors.New("JDK 11+ is not available: install a JDK (17 recommended, e.g. Temurin) and put `java` on PATH or set JAVA_HOME")
 	ErrGradleNotAvailable     = errors.New("Gradle is not available: add a Gradle wrapper to android/ (`gradle wrapper` in android/) or put `gradle` on PATH")
+	ErrGomobileModuleMissing  = errors.New("gomobile bind needs golang.org/x/mobile in the project's go.mod: run `go get -tool golang.org/x/mobile/cmd/gobind` in the project directory")
 	ErrADBNotAvailable        = errors.New("adb is not available: install the Android SDK platform-tools (`sdkmanager platform-tools`) and put $ANDROID_HOME/platform-tools on PATH; start an emulator or connect a device")
 	ErrGOXNotAvailable        = errors.New("the GOX native UI compiler (`goxui`) is not available: `.goxui` native UI is experimental and its compiler is not bundled with Garmi; install a `goxui` binary on PATH, or use the default WebView mobile path (`garmi g mobile-app`)")
 )
@@ -352,6 +354,9 @@ func (m MobileBuild) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.
 			errs = append(errs, c.Err)
 		}
 	}
+	if !requiresXMobile(t.Project.Dir) {
+		errs = append(errs, fmt.Errorf("%w (%s)", ErrGomobileModuleMissing, t.Project.Rel))
+	}
 	if len(errs) > 0 {
 		return scheduler.Invocation{}, fmt.Errorf("mobile-build %s: missing prerequisites (run `garmi mobile doctor`):\n  - %w", platform,
 			joinIndented(errs))
@@ -470,4 +475,11 @@ func (e MobileEnv) ADB() (string, error) {
 		}
 	}
 	return "", ErrADBNotAvailable
+}
+
+// requiresXMobile reports whether the project's go.mod depends on
+// golang.org/x/mobile, which `gomobile bind` requires in the bound module.
+func requiresXMobile(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	return err == nil && bytes.Contains(b, []byte("golang.org/x/mobile"))
 }

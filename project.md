@@ -448,7 +448,7 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 
 | Executor | Does | External tool |
 |---|---|---|
-| `go-build` | `go build -trimpath [-tags] [-ldflags] -o dist/<p>` | go |
+| `go-build` | `go build -trimpath -buildvcs=false [-tags] [-ldflags] [-buildmode] -o dist/<p>` (no VCS stamp: the git revision is not a cache input; stamp versions with `-ldflags -X`) | go |
 | `go-test` | `go test -json`, per-package summary, failing output; `--watch` | go |
 | `ssr-build` | Parses/checks every `.gox`, writes `dist/ssr/manifest.json`, runs codegen for quicktemplate/templ pages | qtc, templ |
 | `ssr-build` (TS) | Also transpiles `script: ts` pages into `dist/ssr/ts` | Node.js + TypeScript 7.1 |

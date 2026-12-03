@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -84,7 +85,7 @@ func TestMobileBuildPreflight(t *testing.T) {
 	m := MobileBuild{Env: &env}
 	_, err := m.Prepare(context.Background(), task(t.TempDir(), map[string]any{"platform": "android"}))
 	require.Error(t, err)
-	for _, want := range []error{ErrGomobileNotInstalled, ErrAndroidSDKNotAvailable, ErrAndroidNDKNotAvailable, ErrJDKNotAvailable, ErrGradleNotAvailable} {
+	for _, want := range []error{ErrGomobileNotInstalled, ErrAndroidSDKNotAvailable, ErrAndroidNDKNotAvailable, ErrJDKNotAvailable, ErrGradleNotAvailable, ErrGomobileModuleMissing} {
 		assert.ErrorIs(t, err, want)
 	}
 	assert.Contains(t, err.Error(), "run `garmi mobile doctor`")
@@ -98,7 +99,12 @@ func TestMobileBuildPreflight(t *testing.T) {
 	files := fstest.MapFS{"sdk/platforms/a/x": {}, "sdk/ndk/27.0.1/source.properties": {Data: []byte("Pkg.Revision = 27.0.1\n")}}
 	ok := fakeEnv("linux", map[string]string{"ANDROID_HOME": "/sdk"}, []string{"gomobile", "gobind", "java", "gradle"},
 		map[string]string{"java": `openjdk version "21" 2023-09-19`}, files)
-	inv, err := MobileBuild{Env: &ok}.Prepare(context.Background(), task(t.TempDir(), map[string]any{"platform": "android"}))
+	dir := t.TempDir()
+	_, err = MobileBuild{Env: &ok}.Prepare(context.Background(), task(dir, map[string]any{"platform": "android"}))
+	require.ErrorIs(t, err, ErrGomobileModuleMissing, "no go.mod requiring golang.org/x/mobile")
+	assert.NotErrorIs(t, err, ErrGomobileNotInstalled)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module m\n\ntool golang.org/x/mobile/cmd/gobind\n"), 0o644))
+	inv, err := MobileBuild{Env: &ok}.Prepare(context.Background(), task(dir, map[string]any{"platform": "android"}))
 	require.NoError(t, err)
 	assert.Equal(t, "gomobile bind -target=android -androidapi 24 -o dist/mobile/android/garmi.aar ./mobile", inv.String())
 }
@@ -110,4 +116,5 @@ func TestGoBuildBuildmode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, inv.Args, "-buildmode=c-shared")
 	assert.Contains(t, inv.Args, "dist/libx.so")
+	assert.Contains(t, inv.Args, "-buildvcs=false", "VCS stamps are not part of the cache key")
 }

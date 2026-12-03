@@ -33,7 +33,11 @@ func (GoBuild) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invoca
 	if strings.HasPrefix(output, "/") || strings.Contains(output, "..") {
 		return scheduler.Invocation{}, fmt.Errorf("go-build: output %q must be inside the project", output)
 	}
-	args := []string{"build", "-trimpath"}
+	// -buildvcs=false: Go would otherwise stamp the git revision and dirty
+	// state into binaries, an input the cache key does not cover; a cache hit
+	// after a commit would restore a binary stamped with the old revision.
+	// Stamp versions explicitly with ldflags (-X) instead.
+	args := []string{"build", "-trimpath", "-buildvcs=false"}
 	if tags := t.Option("tags", ""); tags != "" {
 		args = append(args, "-tags", tags)
 	}
