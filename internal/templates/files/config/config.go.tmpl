@@ -1,0 +1,31 @@
+package [[ .Pkg ]]
+
+import (
+[[- range .Imports ]]
+	[[ quote . ]]
+[[- end ]]
+
+	"github.com/fessalonline/garmi/pkg/config"
+)
+
+// Config holds the [[ .Module ]] module's settings, read from [[ .Prefix ]]_* keys
+// in the app's Env external. Add keys with
+// `garmi g config [[ .Module ]] --key NAME:type[=default]`.
+type Config struct {
+[[- range .Keys ]]
+	// [[ .Field ]] is read from [[ .Env ]][[ if .Required ]] (required)[[ end ]].
+	[[ .Field ]] [[ .GoType ]]
+[[- end ]]
+}
+
+// NewConfig reads Config from src and reports every missing or invalid key
+// at once, so the app stops at startup instead of failing at request time.
+func NewConfig(src config.Source) (Config, error) {
+	r := config.NewReader(src, [[ quote .Prefix ]]).Require([[ join .RequiredNames ", " ]])
+	c := Config{
+[[- range .Keys ]]
+		[[ .Field ]]: r.[[ .Getter ]]([[ quote .Name ]], [[ .Default ]]),
+[[- end ]]
+	}
+	return c, r.Err()
+}

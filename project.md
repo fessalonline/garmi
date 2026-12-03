@@ -178,6 +178,18 @@ settings with no struct tags and no reflection, using only the standard library.
   (`PAYMENTS_BASE_URL`). `garmi g wire` builds it from the app's `Env config.Source` external, so
   bad settings stop `Build` at startup instead of failing at request time.
 
+`garmi g config <module> -p <app> [--key NAME:type[=default]]...` writes `config.go`, its test
+and the `NewConfig` provider, or adds keys to an existing `config.go`, and lists the keys in
+`<app>/.env.example`. Types are `string`, `int`, `bool`, `duration`, `url` and `secret`; a key
+with no default is required, and a secret never has one. It refuses mobile apps, and apps whose
+`Externals` has no `Env config.Source` (it prints the edit). Library modules are allowed: the
+apps that import them supply `Env`.
+
+The api and web app templates read the composition root's own settings (`ADDR`,
+`GARMI_LOG_LEVEL`, `GARMI_DB_DRIVER`, `DATABASE_URL`) through `loadAppConfig` in
+`cmd/<app>/config.go`, from `config.Layered(config.OS(), dotenv)`, and pass the same source to
+`Build` as `Env`. The workspace `.gitignore` ignores `.env` and `.env.*` except `.env.example`.
+
 ---
 
 ## 5. The `.gox` format and engine choices
@@ -292,7 +304,7 @@ and `DATABASE_URL` are set.
 |---|---|
 | web app | module, sqlc repository (list/get/create/update/delete), UoW service, HTML controller, `views/<name>/{index,show,form}.gox` and their `ViewSet`, migration, tests |
 | api app | the same model with a JSON controller (201/204/400/404/422), migration, tests |
-| api app with `--web <web>` | additionally, in the web app: a `Store` port with an HTTP client adapter for the api (base URL from `<API>_URL`), an HTML controller and views; the web app holds no database code |
+| api app with `--web <web>` | additionally, in the web app: a `Store` port with an HTTP client adapter for the api (base URL from `<API>_URL`, read through the `Env` external), an HTML controller and views; the web app holds no database code |
 
 It refuses libraries, apps that are neither api nor web, and web apps from before ADR 0005
 (naming the edits they need), then runs `garmi g wire` on every app it touched.
@@ -441,6 +453,7 @@ are skipped.
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
+| `garmi g config <module> -p <app> [--key NAME:type[=default]]...` | Module settings read from the app's `Env` (§4.1) | ADR 0006 |
 | `garmi g resource <n> -p <app> [--web <web-app>]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
 | `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |

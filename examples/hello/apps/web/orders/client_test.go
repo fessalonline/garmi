@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/fessalonline/garmi/pkg/config"
 )
 
 func TestClient(t *testing.T) {
@@ -69,6 +71,27 @@ func TestClient(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.run(); !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestNewAPIBase(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     config.Map
+		want    APIBase
+		wantErr error
+	}{
+		{"default", config.Map{}, "http://localhost:8081", nil},
+		{"set, trailing slash dropped", config.Map{"API_URL": "https://api.example.com/"}, "https://api.example.com", nil},
+		{"invalid", config.Map{"API_URL": "api"}, "", config.ErrInvalid},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := NewAPIBase(tc.env)
+			if !errors.Is(err, tc.wantErr) || got != tc.want {
+				t.Fatalf("NewAPIBase() = %q, %v; want %q, %v", got, err, tc.want, tc.wantErr)
 			}
 		})
 	}

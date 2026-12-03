@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/fessalonline/garmi/pkg/mvc"
 	"github.com/fessalonline/garmi/pkg/routing"
@@ -23,8 +24,14 @@ func Build(ext Externals) (*Container, error) {
 	if ext.Views == nil {
 		return nil, errors.New("Externals.Views (*mvc.Views) is nil; it is needed by orders.NewOrdersController")
 	}
+	if any(ext.Env) == nil {
+		return nil, errors.New("Externals.Env (config.Source) is nil; it is needed by orders.NewAPIBase")
+	}
 	c := &Container{}
-	ordersApiBase := orders.NewAPIBase()
+	ordersApiBase, err := orders.NewAPIBase(ext.Env)
+	if err != nil {
+		return nil, fmt.Errorf("orders.NewAPIBase: %w", err)
+	}
 	c.OrdersAPIBase = ordersApiBase
 	ordersStore := orders.NewClient(ordersApiBase)
 	c.OrdersStore = ordersStore

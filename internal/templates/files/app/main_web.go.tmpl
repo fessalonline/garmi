@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/fessalonline/garmi/pkg/config"
 	"github.com/fessalonline/garmi/pkg/modkit"
 	"github.com/fessalonline/garmi/pkg/mvc"
 	"github.com/fessalonline/garmi/pkg/observe"
@@ -30,6 +31,9 @@ type Externals struct {
 	Views  *mvc.Views
 	DB     uow.DBTX
 	Work   uow.UnitOfWork
+	// Env is where modules read their settings (their NewConfig providers):
+	// the process environment, then a .env file in the working directory.
+	Env config.Source
 }
 
 func main() {
@@ -40,7 +44,16 @@ func main() {
 }
 
 func run() error {
-	logger := observe.NewLogger(observe.Options{Level: observe.LevelFromEnv("GARMI_LOG_LEVEL", slog.LevelInfo)})
+	dotenv, err := config.DotEnv(".env")
+	if err != nil {
+		return err
+	}
+	env := config.Layered(config.OS(), dotenv)
+	cfg, err := loadAppConfig(env)
+	if err != nil {
+		return err
+	}
+	logger := observe.NewLogger(observe.Options{Level: cfg.LogLevel})
 	// Pages are file-routed; views are rendered by controllers with the
 	// variables their feature's ViewSet declares.
 	views, err := mvc.Load(site.FS(), mvc.Options{
@@ -57,11 +70,11 @@ func run() error {
 	for _, w := range views.Warnings {
 		logger.Warn("page not servable", "warning", w)
 	}
-	db, err := openDB()
+	db, err := openDB(cfg)
 	if err != nil {
 		return err
 	}
-	ext := Externals{Logger: logger, Views: views}
+	ext := Externals{Logger: logger, Views: views, Env: env}
 	if db != nil {
 		ext.DB, ext.Work = db, uow.New(db)
 	}
@@ -77,7 +90,7 @@ func run() error {
 		return err
 	}
 
-	addr := envOr("ADDR", ":8080")
+	addr := cfg.Addr
 	// CrossOriginProtection rejects cross-origin POST, PUT and DELETE
 	// requests (CSRF) using the browser's Sec-Fetch-Site and Origin headers.
 	srv := &http.Server{Addr: addr, Handler: http.NewCrossOriginProtection().Handler(router)}
@@ -109,8 +122,8 @@ func run() error {
 // returns nil when they are unset: a web app without data features needs no
 // database. The driver package must be imported (e.g. in a drivers.go file
 // in this directory: import _ "github.com/jackc/pgx/v5/stdlib").
-func openDB() (*sql.DB, error) {
-	driver, dsn := os.Getenv("GARMI_DB_DRIVER"), os.Getenv("DATABASE_URL")
+func openDB(cfg appConfig) (*sql.DB, error) {
+	driver, dsn := cfg.DBDriver, cfg.DatabaseURL.Reveal()
 	if driver == "" && dsn == "" {
 		return nil, nil
 	}
@@ -118,11 +131,4 @@ func openDB() (*sql.DB, error) {
 		return nil, errors.New("set both GARMI_DB_DRIVER and DATABASE_URL, or neither")
 	}
 	return sql.Open(driver, dsn)
-}
-
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
 }

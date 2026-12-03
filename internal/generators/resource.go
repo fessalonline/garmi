@@ -27,6 +27,7 @@ type appInfo struct {
 	shape    appShape
 	views    bool // Externals has *mvc.Views
 	work     bool // Externals has uow.UnitOfWork
+	env      bool // Externals has config.Source
 	siteOK   bool // site.go embeds views/ and declares Globals and Data
 	mainFile string
 }
@@ -77,6 +78,9 @@ func genResource(ctx *Context, o Options) (*Plan, error) {
 	if web != nil {
 		if err := web.requireWeb(false); err != nil {
 			return nil, err
+		}
+		if !web.env {
+			return nil, fmt.Errorf("the %s pages read the %s app's URL through config (ADR 0006): %s", web.proj.Name, proj.Name, envMissing(web.mainFile))
 		}
 	}
 
@@ -254,6 +258,8 @@ func inspectApp(ctx *Context, proj *workspace.Project) (*appInfo, error) {
 			info.views = true
 		case e.Type.Path == GarmiModule+"/pkg/uow" && e.Type.Name == "UnitOfWork" && !e.Type.Ptr:
 			info.work = true
+		case isEnvExternal(e):
+			info.env = true
 		}
 	}
 	site, _ := readFile(ctx.Root, path.Join(proj.Rel, "site.go"))
@@ -287,4 +293,22 @@ func (a *appInfo) requireWeb(needDB bool) error {
 	}
 	return errors.New(a.proj.Name + " is a web app from before controller-rendered views (ADR 0005). Add:\n  - " +
 		strings.Join(missing, "\n  - ") + "\nor compare with a new app: `garmi g app <name> --kind=web --dry-run` shows the current template")
+}
+
+// configImport is the package of config.Source, the Env external.
+const configImport = GarmiModule + "/pkg/config"
+
+// isEnvExternal reports whether an Externals field is a config.Source.
+func isEnvExternal(e externalField) bool {
+	return e.Type.Path == configImport && e.Type.Name == "Source" && !e.Type.Ptr
+}
+
+// envMissing explains how to add the Env external to an app from before
+// ADR 0006.
+func envMissing(mainFile string) string {
+	return mainFile + " has no `Env config.Source` field in Externals. Add the field, then in run():\n" +
+		"  dotenv, err := config.DotEnv(\".env\")\n  if err != nil {\n  \treturn err\n  }\n" +
+		"  env := config.Layered(config.OS(), dotenv)\n" +
+		"and pass Env: env to Build (import " + configImport + ").\n" +
+		"Compare with a new app: `garmi g app <name> --dry-run` shows the current template"
 }

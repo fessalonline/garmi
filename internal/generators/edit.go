@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/fessalonline/garmi/internal/workspace"
@@ -145,4 +146,72 @@ func sortedUnique(s []string) []string {
 		}
 	}
 	return out
+}
+
+// addImport adds an import of importPath to a Go source if it is missing:
+// into the first parenthesized import block, or as a new import declaration
+// after the package clause.
+func addImport(src []byte, importPath string) ([]byte, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", src, parser.ImportsOnly|parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	for _, imp := range f.Imports {
+		if imp.Path.Value == strconv.Quote(importPath) {
+			return src, nil
+		}
+	}
+	at, text := fset.Position(f.Name.End()).Offset, "\n\nimport "+strconv.Quote(importPath)+"\n"
+	for _, d := range f.Decls {
+		if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == token.IMPORT && gd.Lparen.IsValid() {
+			at, text = fset.Position(gd.Lparen).Offset+1, "\n\t"+strconv.Quote(importPath)
+			break
+		}
+	}
+	out := append(append(append([]byte{}, src[:at]...), text...), src[at:]...)
+	return format.Source(out)
+}
+
+// RemoveFromModuleList removes item from a ModuleDef list field in a
+// module.go source. It is a no-op if the item is not listed.
+func RemoveFromModuleList(src []byte, field, item string) ([]byte, bool, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "module.go", src, parser.ParseComments)
+	if err != nil {
+		return nil, false, err
+	}
+	var list *ast.CompositeLit
+	ast.Inspect(f, func(n ast.Node) bool {
+		kv, ok := n.(*ast.KeyValueExpr)
+		if !ok {
+			return true
+		}
+		if k, ok := kv.Key.(*ast.Ident); ok && k.Name == field {
+			if cl, ok := kv.Value.(*ast.CompositeLit); ok && list == nil {
+				list = cl
+			}
+		}
+		return true
+	})
+	if list == nil {
+		return src, false, nil
+	}
+	off := func(p token.Pos) int { return fset.Position(p).Offset }
+	for i, e := range list.Elts {
+		if render(fset, e) != item {
+			continue
+		}
+		start, end := off(e.Pos()), off(e.End())
+		switch {
+		case i+1 < len(list.Elts):
+			end = off(list.Elts[i+1].Pos())
+		case i > 0:
+			start = off(list.Elts[i-1].End())
+		}
+		out := append(append([]byte{}, src[:start]...), src[end:]...)
+		b, err := format.Source(out)
+		return b, true, err
+	}
+	return src, false, nil
 }

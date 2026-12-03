@@ -124,6 +124,7 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 		{rel + "/go.mod", "app/go.mod"},
 		{rel + "/project.yaml", "app/project.yaml"},
 		{rel + "/cmd/" + name + "/main.go", "app/main_" + kind + ".go"},
+		{rel + "/cmd/" + name + "/config.go", "app/config.go"},
 		{rel + "/cmd/" + name + "/wire_gen.go", "app/wire_gen_empty.go"},
 	}
 	if kind == "web" {

@@ -7,22 +7,25 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/fessalonline/garmi/pkg/config"
 )
 
 // APIBase is the base URL of the api app, e.g. http://localhost:8081.
 type APIBase string
 
 // NewAPIBase reads the api app's URL from API_URL (default
-// http://localhost:8081).
-func NewAPIBase() APIBase {
-	if u := os.Getenv("API_URL"); u != "" {
-		return APIBase(strings.TrimRight(u, "/"))
+// http://localhost:8081) in the app's Env external.
+func NewAPIBase(src config.Source) (APIBase, error) {
+	r := config.NewReader(src, "")
+	u := r.URL("API_URL", "http://localhost:8081")
+	if err := r.Err(); err != nil {
+		return "", err
 	}
-	return "http://localhost:8081"
+	return APIBase(strings.TrimRight(u.String(), "/")), nil
 }
 
 // Client implements Store over the api app's JSON API (/orders).

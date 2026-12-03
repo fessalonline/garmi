@@ -72,14 +72,14 @@ func TestResourceShapes(t *testing.T) {
 		})
 	}
 
-	// The web controller renders typed views; the api client reads its URL from API_URL.
+	// The web controller renders typed views; the api client reads API_URL through config.
 	gen, _ := Lookup("resource")
 	p, err := gen.Run(ctx(), Options{Name: "orders", Project: "api", Web: "web"})
 	require.NoError(t, err)
 	for _, op := range p.Ops {
 		switch op.Path {
 		case "apps/web/orders/client.go":
-			assert.Contains(t, string(op.Content), `os.Getenv("API_URL")`)
+			assert.Contains(t, string(op.Content), `r.URL("API_URL", "http://localhost:8081")`)
 		case "apps/web/orders/orders_controller.go":
 			assert.Contains(t, string(op.Content), "store Store")
 			assert.Contains(t, string(op.Content), `c.views.Render(w, r, "orders/show"`)

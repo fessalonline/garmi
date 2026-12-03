@@ -49,6 +49,10 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			moduleFlag(c, o)
 			c.Flags().StringVar(&o.Template, "template", "basic", "basic (code before and after the handler), guard (a policy port; 401/403 or a login redirect) or recover (panics become a logged 500)")
 		}},
+		"config": {"config <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			c.Flags().StringArrayVar(&o.Keys, "key", nil, "a setting NAME:type[=default] (repeatable); types string, int, bool, duration, url, secret; no default means required")
+		}},
 		"page": {"page <path>", cobra.ExactArgs(1), projectFlag},
 		"repository": {"repository <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)

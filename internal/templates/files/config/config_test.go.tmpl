@@ -1,0 +1,49 @@
+package [[ .Pkg ]]
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/fessalonline/garmi/pkg/config"
+)
+
+// validConfigEnv sets every Config key to a valid value. `garmi g config`
+// adds the keys it adds to Config here too.
+var validConfigEnv = config.Map{
+[[- range .Keys ]]
+	[[ quote .Env ]]: [[ quote .Example ]],
+[[- end ]]
+}
+
+func TestNewConfig(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     config.Map
+		wantErr error
+	}{
+		{"every key set", validConfigEnv, nil},
+[[- range .Keys ]][[ if .Required ]]
+		{"[[ .Env ]] missing", withConfigValue([[ quote .Env ]], ""), config.ErrMissing},
+[[- end ]][[ end ]]
+[[- with .Invalid ]]
+		{"[[ .Env ]] invalid", withConfigValue([[ quote .Env ]], "not valid"), config.ErrInvalid},
+[[- end ]]
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := NewConfig(tc.env); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("NewConfig() error = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// withConfigValue returns validConfigEnv with key set to value.
+func withConfigValue(key, value string) config.Map {
+	m := config.Map{}
+	for k, v := range validConfigEnv {
+		m[k] = v
+	}
+	m[key] = value
+	return m
+}

@@ -9,7 +9,9 @@ This workspace was generated with the `garmi` CLI and then edited by hand in a f
 declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
 For the mobile target, `apps/web/site.go` puts `shared.Tagline()` into the page data (so
 `apps/web/project.yaml` depends on `shared`), and `pages/index.gox` and `pages/about.gox` list
-`platforms: [web, ios, android]`. `apps/api/project.yaml` serves the api on port 8081, where the
+`platforms: [web, ios, android]`. The two composition roots (`apps/*/cmd/*/main.go` and
+`config.go`) and the `orders` client in `apps/web` were brought up to date by hand when the
+templates gained the `Env` external (ADR 0006). `apps/api/project.yaml` serves the api on port 8081, where the
 web app's `orders` pages call it.
 
 ```sh
