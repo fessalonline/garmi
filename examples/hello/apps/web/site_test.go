@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mfessal/garmi/pkg/mvc"
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/mvc"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 func TestPagesRender(t *testing.T) {

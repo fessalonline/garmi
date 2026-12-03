@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mfessal/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/scheduler"
 )
 
 func newCacheCommand(g *globals) *cobra.Command {

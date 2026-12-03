@@ -1,4 +1,4 @@
-module github.com/mfessal/garmi
+module garmi.dev/garmi
 
 go 1.26.0
 

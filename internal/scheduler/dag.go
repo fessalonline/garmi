@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // Node is a (project, task) pair in the execution DAG.

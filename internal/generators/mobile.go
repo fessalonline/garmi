@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 func init() {

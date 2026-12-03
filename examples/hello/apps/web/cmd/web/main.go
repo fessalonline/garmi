@@ -11,10 +11,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/mfessal/garmi/pkg/modkit"
-	"github.com/mfessal/garmi/pkg/mvc"
-	"github.com/mfessal/garmi/pkg/observe"
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/modkit"
+	"garmi.dev/garmi/pkg/mvc"
+	"garmi.dev/garmi/pkg/observe"
+	"garmi.dev/garmi/pkg/routing"
 
 	site "hello/apps/web"
 )

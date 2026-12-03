@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/mfessal/garmi/internal/generators"
-	"github.com/mfessal/garmi/internal/workspace"
-	"github.com/mfessal/garmi/pkg/tsmap"
+	"garmi.dev/garmi/internal/generators"
+	"garmi.dev/garmi/internal/workspace"
+	"garmi.dev/garmi/pkg/tsmap"
 )
 
 // newWorkspace creates a workspace with one library through the generators.

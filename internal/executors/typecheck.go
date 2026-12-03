@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/workspace"
-	"github.com/mfessal/garmi/pkg/gox"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/workspace"
+	"garmi.dev/garmi/pkg/gox"
 )
 
 // Typecheck checks a project in one cacheable task: Go (`go vet ./...`),

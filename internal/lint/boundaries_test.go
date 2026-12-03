@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 func writeTree(t *testing.T, files map[string]string) string {
@@ -34,7 +34,7 @@ func base() map[string]string {
 		"apps/api/go.mod":       "module ex/api\n\ngo 1.24\n",
 		"apps/api/users/module.go": `package users
 
-import "github.com/mfessal/garmi/pkg/modkit"
+import "garmi.dev/garmi/pkg/modkit"
 
 var Module = modkit.ModuleDef{
 	Name:      "users",
@@ -72,7 +72,7 @@ func (sqlRepo) Get(context.Context, int64) (User, error) { return User{}, nil }
 		"apps/api/orders/module.go": `package orders
 
 import (
-	"github.com/mfessal/garmi/pkg/modkit"
+	"garmi.dev/garmi/pkg/modkit"
 
 	"ex/api/users"
 )
@@ -194,7 +194,7 @@ func TestFunctionStyleModuleAndAlias(t *testing.T) {
 	files := base()
 	files["apps/api/users/module.go"] = `package users
 
-import mk "github.com/mfessal/garmi/pkg/modkit"
+import mk "garmi.dev/garmi/pkg/modkit"
 
 func Def() mk.ModuleDef {
 	return mk.ModuleDef{Name: "users", Providers: []any{NewRepository, NewService}, Exports: []any{NewService}}

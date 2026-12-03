@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 // DataFunc supplies template variables for a request to a page. Returning an

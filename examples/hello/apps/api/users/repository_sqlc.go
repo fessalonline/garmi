@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/mfessal/garmi/pkg/uow"
+	"garmi.dev/garmi/pkg/uow"
 
 	"hello/apps/api/users/sqlcdb"
 )

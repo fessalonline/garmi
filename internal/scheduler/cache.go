@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // ErrCacheMiss is returned by Cache.Get when no entry exists.

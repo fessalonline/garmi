@@ -13,12 +13,12 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/mfessal/garmi/internal/executors"
-	"github.com/mfessal/garmi/internal/generators"
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/workspace"
-	"github.com/mfessal/garmi/pkg/gox"
-	"github.com/mfessal/garmi/pkg/tsmap"
+	"garmi.dev/garmi/internal/executors"
+	"garmi.dev/garmi/internal/generators"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/workspace"
+	"garmi.dev/garmi/pkg/gox"
+	"garmi.dev/garmi/pkg/tsmap"
 )
 
 func (s *Server) register(srv *sdk.Server) {

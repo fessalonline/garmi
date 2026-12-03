@@ -10,7 +10,7 @@ import (
 
 	"github.com/open2b/scriggo/native"
 
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 // IslandsPrefix is the URL path the compiled islands (dist/wasm: <name>.wasm

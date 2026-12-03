@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // DevServe runs a web or API app for development (`garmi run serve`):

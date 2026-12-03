@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/mfessal/garmi/pkg/mvc"
+	"garmi.dev/garmi/pkg/mvc"
 
 	"hello/libs/shared"
 )

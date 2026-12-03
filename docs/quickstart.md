@@ -1,0 +1,135 @@
+# Quick start
+
+This guide takes you from nothing to a workspace with a web app, an API with a feature module,
+cached builds and AI-agent support. It takes about ten minutes.
+
+## 1. Install
+
+You need **Go 1.26 or newer** and **git**.
+
+```sh
+go install garmi.dev/garmi/cmd/garmi@latest
+garmi version
+garmi doctor
+```
+
+`garmi doctor` lists the optional toolchains: TinyGo for WASM islands, Node.js and tsgo for
+TypeScript pages, and gomobile, Xcode and the Android SDK for mobile. You don't need any of them
+for this guide.
+
+## 2. Create a workspace
+
+```sh
+garmi new my-workspace --ai=claude
+cd my-workspace
+```
+
+You get `garmi.yaml`, a `go.work`, an `apps/` directory, and the AI files for Claude Code
+(`garmi-ai.yaml`, `CLAUDE.md`, `AGENTS.md`, `.claude/`). Use `--ai=claude,cursor,copilot,codex`
+to target more tools, or leave the flag out.
+
+## 3. Add a web app and see a page
+
+```sh
+garmi g app web --kind=web
+garmi run serve web
+```
+
+Open <http://localhost:8080>. `garmi run serve` rebuilds on change and reloads the browser. Add a
+page in another terminal:
+
+```sh
+garmi g page about -p web
+```
+
+Then open <http://localhost:8080/about>. Pages are `.gox` files: YAML frontmatter followed by
+HTML with Go expressions:
+
+```html
+---
+layout: main
+---
+<h1>{{ title }}</h1>
+<p>Served by Garmi from <code>pages/index.gox</code> at {{ path }}.</p>
+```
+
+Stop the server with Ctrl+C.
+
+## 4. Add an API with a feature module
+
+```sh
+garmi g app api                          # --kind=api is the default
+garmi g module greetings -p api          # add --with-repository for a sqlc repository and UoW service
+garmi g controller hello -p api -m greetings
+garmi g wire -p api
+```
+
+The controller declares its route with a comment tag:
+
+```go
+//go:route GET /hello
+func (c *HelloController) Index(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintln(w, c.svc.Hello())
+}
+```
+
+`garmi g wire` reads the modules and tags and writes `apps/api/cmd/api/wire_gen.go`. That file is
+plain constructor calls and route registration. There is no reflection, so you can read it and
+step through it in a debugger.
+
+Run the API on another port, so it doesn't clash with the web app:
+
+```sh
+garmi run build api
+ADDR=:8081 ./apps/api/dist/api
+curl localhost:8081/hello
+```
+
+## 5. Build, test and check the workspace
+
+```sh
+garmi list                 # projects and their tasks
+garmi run build            # every project, in dependency order, with caching
+garmi run test
+garmi run build            # again: everything now comes from the cache
+garmi lint boundaries      # modules use only each other's Exports
+garmi graph                # the project graph (also --dot or --json)
+```
+
+Once the workspace is a git repository with commits, Garmi can limit work to what a change
+touches:
+
+```sh
+garmi affected --base=main --explain
+garmi run test --affected --base main
+```
+
+## 6. Work with AI agents
+
+If you passed `--ai`, the agent files are already in place. The commands are:
+
+```sh
+garmi ai status            # what is generated, and whether anything drifted
+garmi ai add garmi-mobile  # add a skill pack
+garmi ai mcp               # MCP server: graph, affected, tasks, generators, .gox typechecking
+```
+
+Change `garmi-ai.yaml`, not the generated files, then run `garmi ai sync`. See
+[AI integration](ai-integration.md).
+
+## 7. Optional extras
+
+| Want | Run |
+|---|---|
+| An interactive WASM island | `garmi g wasm-component counter -p web`, then `garmi run wasm` (needs TinyGo) |
+| A GraphQL API | `garmi g graphql catalog -p api`, then `garmi run graphql api` |
+| A database migration | `garmi g migration create_users -p api` |
+| A mobile app sharing your pages | `garmi mobile init mobile --web web --app-id com.example.app`, then `garmi mobile doctor` |
+| A port of an existing NestJS, Express or Next.js app | `garmi g migrate ./old-app --from=nestjs -p api` |
+
+## Next steps
+
+- [Architecture](architecture.md): the module system, DI, persistence, SSR and the task graph.
+- [`examples/hello`](../examples/hello): a complete workspace with an API, a web app, a shared
+  library and a mobile app.
+- [API reference](https://pkg.go.dev/garmi.dev/garmi).

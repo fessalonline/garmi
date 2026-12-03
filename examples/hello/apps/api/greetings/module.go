@@ -1,7 +1,7 @@
 // Package greetings is the greetings bounded context.
 package greetings
 
-import "github.com/mfessal/garmi/pkg/modkit"
+import "garmi.dev/garmi/pkg/modkit"
 
 // Module declares the greetings feature. Other modules may use only what
 // Exports lists (enforced by `garmi lint boundaries`).

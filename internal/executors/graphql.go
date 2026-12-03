@@ -9,9 +9,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/mfessal/garmi/internal/graphqlts"
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/graphqlts"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // GraphQLGen runs `gqlgen generate` in the project (gqlgen from PATH, or the

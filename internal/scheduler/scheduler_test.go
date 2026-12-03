@@ -19,9 +19,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/scheduler/schedulertest"
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/scheduler/schedulertest"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // fakeClock advances one second per Now call.

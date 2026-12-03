@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // AddToModuleList adds item to the ModuleDef list field (Providers,

@@ -1,0 +1,40 @@
+# Developer Certificate of Origin check. The DCO GitHub App (https://github.com/apps/dco) is the
+# primary enforcement; this workflow runs the same check so a missing sign-off is caught even
+# before the App is installed. See CONTRIBUTING.md.
+name: dco
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  signoff:
+    name: Signed-off-by on every commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check sign-off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            author=$(git log -1 --format='%an <%ae>' "$c")
+            if ! git log -1 --format='%B' "$c" | grep -qiE '^Signed-off-by: .+ <.+>$'; then
+              echo "::error::commit $(git log -1 --format='%h %s' "$c") has no Signed-off-by line"
+              missing=1
+            elif ! git log -1 --format='%B' "$c" | grep -qiF "Signed-off-by: $author"; then
+              echo "::warning::commit $(git log -1 --format='%h' "$c") is signed off by someone other than its author ($author)"
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Sign off with: git rebase --signoff $BASE && git push --force-with-lease"
+            exit 1
+          fi
+          echo "every commit is signed off"

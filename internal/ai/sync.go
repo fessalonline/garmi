@@ -13,8 +13,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/ai/adapters"
-	"github.com/mfessal/garmi/internal/ai/packs"
+	"garmi.dev/garmi/internal/ai/adapters"
+	"garmi.dev/garmi/internal/ai/packs"
 )
 
 // LockFile records the hash of every managed fragment, so sync can tell hand

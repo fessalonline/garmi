@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mfessal/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/scheduler"
 )
 
 // Tool is an external code generator Garmi can invoke.

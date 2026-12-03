@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/mfessal/garmi/internal/executors"
+	"garmi.dev/garmi/internal/executors"
 
-	"github.com/mfessal/garmi/pkg/tsmap"
+	"garmi.dev/garmi/pkg/tsmap"
 )
 
 type fakeProber struct {

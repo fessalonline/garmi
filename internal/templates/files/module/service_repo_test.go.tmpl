@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mfessal/garmi/pkg/uow"
+	"garmi.dev/garmi/pkg/uow"
 )
 
 // fakeRepo is an in-memory Repository.

@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/mfessal/garmi/internal/cli"
+	"garmi.dev/garmi/internal/cli"
 )
 
 func main() {

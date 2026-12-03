@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mfessal/garmi/pkg/uow"
+	"garmi.dev/garmi/pkg/uow"
 )
 
 // User is the users aggregate.

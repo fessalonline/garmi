@@ -2,7 +2,7 @@
 
 package greetings
 
-import "github.com/mfessal/garmi/pkg/routing"
+import "garmi.dev/garmi/pkg/routing"
 
 // RegisterGreetingsControllerRoutes registers the //go:route methods of GreetingsController.
 func RegisterGreetingsControllerRoutes(r *routing.Router, c *GreetingsController) error {

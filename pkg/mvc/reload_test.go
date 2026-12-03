@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 func get(t *testing.T, h http.Handler, path string) (int, string) {

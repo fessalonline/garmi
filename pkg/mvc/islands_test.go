@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 func TestIslands(t *testing.T) {

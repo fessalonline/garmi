@@ -3,7 +3,7 @@
 package main
 
 import (
-	"github.com/mfessal/garmi/pkg/routing"
+	"garmi.dev/garmi/pkg/routing"
 )
 
 // Container holds every provider and controller built by Build.

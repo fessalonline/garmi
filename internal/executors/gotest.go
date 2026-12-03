@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/scheduler"
 )
 
 // GoTest runs `go test -json` and prints a per-package summary, plus the

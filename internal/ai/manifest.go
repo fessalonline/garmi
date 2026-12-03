@@ -14,7 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/mfessal/garmi/internal/ai/packs"
+	"garmi.dev/garmi/internal/ai/packs"
 )
 
 // ManifestFile is the canonical manifest's file name.

@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/pkg/gox"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/pkg/gox"
 )
 
 // ErrTinyGoNotAvailable is returned when the tinygo compiler is missing.

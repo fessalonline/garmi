@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 // Task is one (project, task) pair with its resolved configuration.

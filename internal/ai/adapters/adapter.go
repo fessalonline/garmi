@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/ai/packs"
+	"garmi.dev/garmi/internal/ai/packs"
 )
 
 // Kind is how a fragment is merged into its file.

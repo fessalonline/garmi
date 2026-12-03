@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	aipkg "github.com/mfessal/garmi/internal/ai"
-	"github.com/mfessal/garmi/internal/generators"
+	aipkg "garmi.dev/garmi/internal/ai"
+	"garmi.dev/garmi/internal/generators"
 )
 
 func newNewCommand(g *globals) *cobra.Command {

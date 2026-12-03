@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mfessal/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/scheduler"
 )
 
 // Mobile toolchain errors. Each message says how to fix it.

@@ -14,11 +14,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/mfessal/garmi/internal/doctor"
-	"github.com/mfessal/garmi/internal/executors"
-	"github.com/mfessal/garmi/internal/generators"
-	"github.com/mfessal/garmi/internal/scheduler"
-	"github.com/mfessal/garmi/internal/workspace"
+	"garmi.dev/garmi/internal/doctor"
+	"garmi.dev/garmi/internal/executors"
+	"garmi.dev/garmi/internal/generators"
+	"garmi.dev/garmi/internal/scheduler"
+	"garmi.dev/garmi/internal/workspace"
 )
 
 func newMobileCommand(g *globals) *cobra.Command {
