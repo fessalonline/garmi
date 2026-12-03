@@ -96,7 +96,16 @@ func (p *Plan) generated(path string, content []byte) {
 	p.Ops = append(p.Ops, Op{Path: path, Content: content, Generated: true})
 }
 
+// update records the new content of a file the plan modifies. A later
+// update of the same path replaces the earlier one, so each file is written
+// and reported once.
 func (p *Plan) update(path string, content []byte) {
+	for i, op := range p.Ops {
+		if op.Path == path && op.Update {
+			p.Ops[i].Content = content
+			return
+		}
+	}
 	p.Ops = append(p.Ops, Op{Path: path, Content: content, Update: true})
 }
 

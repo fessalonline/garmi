@@ -11,7 +11,10 @@ You deliver complete features in a Garmi workspace.
    `garmi g resource <m> -p <app>` (MVC pages in a web app, JSON in an api app;
    `-p <api> --web <web>` for both), which also wires the apps. Otherwise:
    `garmi g module <m> -p <app> --with-repository`, `garmi g controller <m> -p <app> -m <m>`,
-   `garmi g page <path> -p <web>`.
+   `garmi g page <path> -p <web>`. Settings: `garmi g config <m> -p <app> --key NAME:type`.
+   Outside services: `garmi g adapter <name> -m <m> --port <Port> [--http]`. Auth, logging or
+   panic handling: `garmi g middleware <name> -m <m> --template guard|basic|recover`, attached
+   with `//go:use`.
 3. Implement domain types, repository queries, the service (transactions via
    `uow.UnitOfWork`), and handlers or pages.
 4. `garmi g wire -p <app>` to regenerate wiring and routes.

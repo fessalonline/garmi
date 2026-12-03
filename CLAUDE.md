@@ -29,7 +29,8 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 | `app <name> --kind=api\|web\|lib` | New project |
 | `resource <name> [--web <web-app>]` | Wired CRUD feature: MVC pages in a web app, JSON in an api app |
 | `module <name> [--with-repository]` | Feature module (sqlc repository and UoW service) |
-| `controller\|service <name>` | Pieces of a module |
+| `controller\|service\|middleware\|adapter <name> -m <module>` | Pieces of a module; attach middleware with `//go:use` |
+| `config <module> --key NAME:type[=default]` | Module settings, read from `Env` |
 | `repository <name> --engine=sqlc\|ent\|gorm` | Repository adapter |
 | `page <path> -p <app>` | `.gox` page |
 | `migration <name> -p <app>` | Up/down SQL files |

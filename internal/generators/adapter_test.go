@@ -105,6 +105,11 @@ func TestAdapterCreatesPortAndHTTP(t *testing.T) {
 	assert.Contains(t, read("apps/api/.env.example"), "PAYMENTS_STRIPE_BASE_URL= # required\nPAYMENTS_STRIPE_TIMEOUT=10s\n")
 	assert.Contains(t, read("apps/api/payments/module.go"), "Providers:   []any{NewService, NewConfig, NewStripe}")
 	assert.Contains(t, strings.Join(p.Notes, "\n"), "created the Charger port")
+	count := map[string]int{}
+	for _, path := range paths(p) {
+		count[path]++
+	}
+	assert.Equal(t, 1, count["apps/api/payments/module.go"], "a file edited twice is written and reported once")
 }
 
 func TestAdapterRefusals(t *testing.T) {

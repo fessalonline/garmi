@@ -278,16 +278,21 @@ func (s *Server) cacheStatus(ctx context.Context, _ *sdk.CallToolRequest, in cac
 // --- generator_invoke ------------------------------------------------------------------
 
 type genIn struct {
-	Generator      string `json:"generator" jsonschema:"app, module, controller, service, resource, page, repository, migration, wire, graphql or wasm-component"`
-	Name           string `json:"name,omitempty" jsonschema:"name argument (module name, page path, ...)"`
-	Project        string `json:"project,omitempty"`
-	Module         string `json:"module,omitempty"`
-	Engine         string `json:"engine,omitempty" jsonschema:"repository engine: sqlc, ent or gorm"`
-	Kind           string `json:"kind,omitempty" jsonschema:"app kind: api, web or lib"`
-	WithRepository bool   `json:"withRepository,omitempty"`
-	Web            string `json:"web,omitempty" jsonschema:"resource with an api project: also generate pages in this web app"`
-	DryRun         bool   `json:"dryRun,omitempty" jsonschema:"report the files without writing them"`
-	Force          bool   `json:"force,omitempty" jsonschema:"overwrite existing files that differ"`
+	Generator      string   `json:"generator" jsonschema:"app, module, controller, service, middleware, config, adapter, resource, page, repository, migration, wire, graphql or wasm-component"`
+	Name           string   `json:"name,omitempty" jsonschema:"name argument (module name, page path, ...)"`
+	Project        string   `json:"project,omitempty"`
+	Module         string   `json:"module,omitempty"`
+	Engine         string   `json:"engine,omitempty" jsonschema:"repository engine: sqlc, ent or gorm"`
+	Kind           string   `json:"kind,omitempty" jsonschema:"app kind: api, web or lib"`
+	WithRepository bool     `json:"withRepository,omitempty"`
+	Web            string   `json:"web,omitempty" jsonschema:"resource with an api project: also generate pages in this web app"`
+	Template       string   `json:"template,omitempty" jsonschema:"middleware: basic, guard or recover"`
+	Keys           []string `json:"keys,omitempty" jsonschema:"config: settings as NAME:type[=default]; types string, int, bool, duration, url, secret"`
+	Port           string   `json:"port,omitempty" jsonschema:"adapter: the port interface it implements"`
+	HTTP           bool     `json:"http,omitempty" jsonschema:"adapter: JSON over HTTP, configured from the module's Config"`
+	Replace        bool     `json:"replace,omitempty" jsonschema:"adapter: replace the module's current provider of the port"`
+	DryRun         bool     `json:"dryRun,omitempty" jsonschema:"report the files without writing them"`
+	Force          bool     `json:"force,omitempty" jsonschema:"overwrite existing files that differ"`
 }
 
 type genOut struct {
@@ -319,6 +324,7 @@ func (s *Server) generatorInvoke(_ context.Context, _ *sdk.CallToolRequest, in g
 	}
 	plan, err := gen.Run(&generators.Context{Root: ws.Root, Workspace: ws, Now: time.Now}, generators.Options{
 		Name: in.Name, Project: in.Project, Module: in.Module, Engine: in.Engine, Kind: in.Kind, WithRepository: in.WithRepository, Web: in.Web,
+		Template: in.Template, Keys: in.Keys, Port: in.Port, HTTP: in.HTTP, Replace: in.Replace,
 	})
 	if err != nil {
 		return nil, genOut{}, err
