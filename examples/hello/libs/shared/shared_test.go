@@ -7,3 +7,9 @@ func TestName(t *testing.T) {
 		t.Fatal(Name())
 	}
 }
+
+func TestTagline(t *testing.T) {
+	if Tagline() == "" {
+		t.Fatal("empty tagline")
+	}
+}

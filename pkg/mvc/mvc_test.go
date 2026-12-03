@@ -1,9 +1,11 @@
 package mvc
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -61,4 +63,21 @@ func TestLoadErrors(t *testing.T) {
 		"pages/a.gox":       {Data: []byte("y")},
 	}, Options{})
 	assert.ErrorContains(t, err, "both map to route /a")
+}
+
+func TestPlatformAndLayoutOverride(t *testing.T) {
+	fsys := fstest.MapFS{
+		"layouts/main.gox":   {Data: []byte("<web>{{ Content() }}</web>")},
+		"layouts/mobile.gox": {Data: []byte("<mobile>{{ Content() }}</mobile>")},
+		"pages/index.gox":    {Data: []byte("---\nlayout: main\nplatforms: [web, ios, android]\n---\nhome")},
+		"pages/admin.gox":    {Data: []byte("---\nlayout: main\n---\nadmin")},
+	}
+	v, err := Load(fsys, Options{Platform: "android", Layout: "mobile"})
+	require.NoError(t, err)
+	require.Len(t, v.Pages, 1, "web-only page excluded")
+	var b strings.Builder
+	require.NoError(t, v.Pages[0].Template.Render(context.Background(), &b, nil))
+	assert.Equal(t, "<mobile>home</mobile>", b.String())
+	_, err = Load(fsys, Options{Platform: "ios", Layout: "tablet"})
+	assert.ErrorContains(t, err, `layout "tablet" not found`)
 }

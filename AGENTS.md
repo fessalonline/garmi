@@ -15,7 +15,8 @@ cmd/garmi/          CLI entrypoint (calls internal/cli.Execute)
 internal/cli/       Cobra commands
 internal/workspace/ garmi.yaml/project.yaml, discovery, graph, affected
 internal/scheduler/ task DAG, executor registry, content-addressed cache
-internal/executors/ go-build, go-test, ssr-build, graphql-gen, typecheck
+internal/executors/ go-build, go-test, ssr-build, graphql-gen, typecheck, wasm-build,
+                    dev-serve, mobile-build (+ mobile toolchain checks)
 internal/generators/ `garmi g …` generators (+ wire); templates in internal/templates
 internal/lint/      module boundary analyzer
 internal/doctor/    toolchain checks
@@ -30,6 +31,8 @@ pkg/gox/            .gox frontmatter, parser, engines (scriggo, quicktemplate, t
 pkg/tsmap/          TypeScript 7.1 content mapper (snapshot API via Node.js)
 pkg/uow/            explicit Unit of Work (session passed to repositories)
 pkg/observe/        slog-based structured logging
+pkg/mobile/         device Capabilities, native Host bridge, in-process WebView server;
+                    ios.go / android.go / desktop.go build tags
 project.md          architecture handbook
 ```
 

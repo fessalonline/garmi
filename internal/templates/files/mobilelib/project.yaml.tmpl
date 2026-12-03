@@ -1,0 +1,22 @@
+name: [[ .Name ]]
+kind: lib
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./...
+      output: ""
+  test: {}
+  typecheck: {}
+  ios:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: ios
+      mode: bind
+  android:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: android
+      mode: bind

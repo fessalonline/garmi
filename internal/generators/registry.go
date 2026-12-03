@@ -47,6 +47,11 @@ type Options struct {
 	AITargets      []string
 	GarmiPath      string
 	ModulePath     string // go module path for new apps
+	Web            string // mobile-app: web app whose pages and globals are shared
+	AppID          string // mobile-app: application / bundle ID
+	From           string // migrate: nestjs | express | nextjs
+	Source         string // migrate: source directory
+	Bridge         string // interop-flutter: bridge kind (ffi)
 }
 
 // Op is one file operation. Paths are slash-separated, relative to Root.

@@ -1,0 +1,44 @@
+// Dart side of the [[ .Name ]] Go bridge (dart:ffi). Add `ffi: ^2.1.0` to
+// pubspec.yaml and ship lib[[ .Pkg ]] (built by `garmi run ffi [[ .Name ]]`) with the app.
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
+
+typedef _CallC = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
+typedef _FreeC = Void Function(Pointer<Utf8>);
+typedef _FreeDart = void Function(Pointer<Utf8>);
+
+class [[ .Pascal ]]Bridge {
+  [[ .Pascal ]]Bridge([DynamicLibrary? lib]) : _lib = lib ?? _open() {
+    _call = _lib.lookupFunction<_CallC, _CallC>('GarmiCall');
+    _free = _lib.lookupFunction<_FreeC, _FreeDart>('GarmiFree');
+  }
+
+  final DynamicLibrary _lib;
+  late final _CallC _call;
+  late final _FreeDart _free;
+
+  static DynamicLibrary _open() {
+    if (Platform.isIOS || Platform.isMacOS) return DynamicLibrary.process();
+    if (Platform.isWindows) return DynamicLibrary.open('lib[[ .Pkg ]].dll');
+    return DynamicLibrary.open('lib[[ .Pkg ]].so');
+  }
+
+  /// Calls a Go method with a JSON-encodable payload and returns its result.
+  dynamic call(String method, [Object? payload]) {
+    final m = method.toNativeUtf8();
+    final p = jsonEncode(payload ?? {}).toNativeUtf8();
+    final out = _call(m, p);
+    try {
+      final reply = jsonDecode(out.toDartString()) as Map<String, dynamic>;
+      if (reply['error'] != null) throw Exception(reply['error']);
+      return reply['result'];
+    } finally {
+      _free(out);
+      malloc.free(m);
+      malloc.free(p);
+    }
+  }
+}

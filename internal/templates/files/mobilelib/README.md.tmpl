@@ -1,0 +1,19 @@
+# [[ .Name ]] (gomobile library)
+
+```sh
+garmi mobile build --platform ios [[ .Name ]]      # dist/mobile/ios/[[ .Pascal ]].xcframework
+garmi mobile build --platform android [[ .Name ]]  # dist/mobile/android/[[ .Name ]].aar
+```
+
+SwiftUI: add the xcframework to the app target, then
+
+```swift
+import [[ .Pascal ]]
+let greeting = try [[ .Pascal ]]NewClient("Hello")?.greet("Ada")
+```
+
+Compose: `implementation(files("…/[[ .Name ]].aar"))`, then
+
+```kotlin
+val greeting = [[ .Pkg ]].[[ .Pascal ]].newClient("Hello").greet("Ada")
+```

@@ -46,6 +46,7 @@ monorepo with a project graph, affected detection and a content-addressed cache.
 		newDoctorCommand(),
 		newListCommand(g),
 		newAICommand(g),
+		newMobileCommand(g),
 	)
 	return root
 }

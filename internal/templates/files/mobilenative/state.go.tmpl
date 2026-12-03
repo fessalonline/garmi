@@ -1,0 +1,16 @@
+// Package [[ .Pkg ]] holds the state and actions of the [[ .Name ]] native UI
+// (ui/*.goxui). EXPERIMENTAL: GOX native UI is compiled by the external
+// `goxui` compiler; Garmi scaffolds it but does not bundle the compiler.
+package [[ .Pkg ]]
+
+// State is what ui/app.goxui renders; exported fields are visible to it.
+type State struct {
+	Title string
+	Count int
+}
+
+// NewState returns the initial state.
+func NewState() *State { return &State{Title: "[[ .Title ]]"} }
+
+// Increment is bound to the button's onTap in ui/app.goxui.
+func (s *State) Increment() { s.Count++ }

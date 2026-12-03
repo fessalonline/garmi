@@ -1,0 +1,35 @@
+// Package [[ .Pkg ]] is a Go library for native iOS (SwiftUI) and Android (Compose)
+// apps, compiled with `gomobile bind` by `garmi mobile build --platform ios|android [[ .Name ]]`
+// into dist/mobile/ios/[[ .Pascal ]].xcframework and dist/mobile/android/[[ .Name ]].aar.
+//
+// gomobile exports only some types: signed integers, floats, bool, string,
+// []byte, error, and exported structs and interfaces whose methods use those
+// types. Keep complex values behind methods or pass JSON strings.
+package [[ .Pkg ]]
+
+import (
+	"errors"
+	"strings"
+)
+
+// Client is exported to Swift as [[ .Pascal ]]Client and to Kotlin as [[ .Pkg ]].Client.
+type Client struct {
+	greeting string
+}
+
+// NewClient returns a Client (Swift: [[ .Pascal ]]NewClient(), Kotlin: [[ .Pascal ]].newClient()).
+func NewClient(greeting string) *Client {
+	if greeting == "" {
+		greeting = "Hello"
+	}
+	return &Client{greeting: greeting}
+}
+
+// Greet returns a greeting; errors become Swift `throws` / Kotlin exceptions.
+func (c *Client) Greet(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", errors.New("[[ .Pkg ]]: name is required")
+	}
+	return c.greeting + ", " + name + "!", nil
+}

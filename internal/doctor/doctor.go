@@ -98,11 +98,32 @@ func checks() []check {
 	}
 }
 
-// Run executes every check.
+// Run executes every check, mobile prerequisites included.
 func Run(ctx context.Context, p Prober) []Result {
 	var out []Result
 	for _, c := range checks() {
 		out = append(out, run(ctx, p, c))
+	}
+	return append(out, Mobile(ctx, MobileEnv(), "")...)
+}
+
+// MobileEnv is the system view for mobile checks; replaceable in tests.
+var MobileEnv = executors.SystemMobileEnv
+
+// Mobile reports mobile prerequisites for platform ("ios", "android" or ""
+// for both). They are optional: a missing one is reported with the fix,
+// never as a failure of `garmi doctor`.
+func Mobile(ctx context.Context, env executors.MobileEnv, platform string) []Result {
+	var out []Result
+	for _, c := range env.Checks(ctx, platform) {
+		r := Result{Name: "mobile: " + c.Name, Version: c.Version, Detail: c.Detail, Status: OK}
+		if c.Err != nil {
+			r.Status, r.Detail = Missing, c.Err.Error()
+			if c.Advisory {
+				r.Status = Warn
+			}
+		}
+		out = append(out, r)
 	}
 	return out
 }
@@ -191,7 +212,7 @@ func Print(w io.Writer, results []Result) bool {
 	ok := true
 	for _, r := range results {
 		mark := map[Status]string{OK: "✓", Warn: "!", Missing: "-", Fail: "✗"}[r.Status]
-		line := fmt.Sprintf("%s %-22s %-8s", mark, r.Name, r.Status)
+		line := fmt.Sprintf("%s %-38s %-8s", mark, r.Name, r.Status)
 		if r.Version != "" {
 			line += " " + r.Version
 		}

@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/mfessal/garmi/pkg/mvc"
+
+	"hello/libs/shared"
 )
 
 // Files contains pages/ and layouts/.
@@ -45,11 +47,12 @@ func envOr(k, def string) string {
 
 // Globals declares the variables every page may use; values come from Data.
 var Globals = map[string]any{
-	"title": (*string)(nil),
-	"path":  (*string)(nil),
+	"title":   (*string)(nil),
+	"path":    (*string)(nil),
+	"tagline": (*string)(nil),
 }
 
 // Data supplies page variables for a request.
 func Data(r *http.Request, p *mvc.Page) (map[string]any, error) {
-	return map[string]any{"title": "Web", "path": r.URL.Path}, nil
+	return map[string]any{"title": "Hello", "path": r.URL.Path, "tagline": shared.Tagline()}, nil
 }

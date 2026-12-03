@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -52,6 +53,26 @@ func newGenerateCommand(g *globals) *cobra.Command {
 		"wire":           {"wire", cobra.NoArgs, projectFlag},
 		"graphql":        {"graphql <name>", cobra.ExactArgs(1), projectFlag},
 		"wasm-component": {"wasm-component <name>", cobra.ExactArgs(1), projectFlag},
+		"mobile-app": {"mobile-app <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			c.Flags().StringVar(&o.Web, "web", "", "share the .gox pages, layouts and page data of this web app")
+			c.Flags().StringVar(&o.AppID, "app-id", "", "application / bundle ID (default com.example.<name>)")
+			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name>)")
+		}},
+		"mobile-lib": {"mobile-lib <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/libs/<name>)")
+		}},
+		"mobile-native": {"mobile-native <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name>)")
+		}},
+		"interop-flutter": {"interop-flutter <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			c.Flags().StringVar(&o.Bridge, "bridge", "ffi", "bridge kind: ffi (dart:ffi over a C shared library)")
+			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/libs/<name>)")
+		}},
+		"migrate": {"migrate <source-dir>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			c.Flags().StringVar(&o.From, "from", "", "source framework: nestjs (modules), express (route handlers) or nextjs (pages)")
+			c.Flags().StringVar(&o.Module, "module", "", "express: Garmi module name (default: the source directory name)")
+		}},
 	}
 	for _, gen := range generators.All() {
 		s, ok := specs[gen.Name]
@@ -72,6 +93,14 @@ func newGenerateCommand(g *globals) *cobra.Command {
 				}
 				if len(args) > 0 {
 					o.Name = args[0]
+				}
+				if gen.Name == "migrate" {
+					// The source is relative to where garmi was started, not to -C.
+					abs, err := filepath.Abs(args[0])
+					if err != nil {
+						return err
+					}
+					o.Source, o.Name = abs, ""
 				}
 				plan, err := gen.Run(&generators.Context{Root: ws.Root, Workspace: ws, Now: time.Now}, o)
 				if err != nil {

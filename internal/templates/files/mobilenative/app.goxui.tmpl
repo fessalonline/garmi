@@ -1,0 +1,12 @@
+---
+# EXPERIMENTAL GOX native UI. `.goxui` (not `.gox`) so Garmi's page tools never treat it as a
+# web page. Compiled by the external `goxui` compiler: `garmi mobile build --platform ios [[ .Name ]]`.
+state: "[[ .ProjectModule ]].State"
+platforms: [ios, android]
+---
+<Screen title="{{ state.Title }}">
+  <Column padding="16" spacing="12">
+    <Text style="headline">{{ state.Title }}</Text>
+    <Button onTap="Increment">Tapped {{ state.Count }} times</Button>
+  </Column>
+</Screen>

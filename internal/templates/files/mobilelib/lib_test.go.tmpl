@@ -1,0 +1,13 @@
+package [[ .Pkg ]]
+
+import "testing"
+
+func TestGreet(t *testing.T) {
+	got, err := NewClient("").Greet(" Ada ")
+	if err != nil || got != "Hello, Ada!" {
+		t.Fatalf("Greet = %q, %v", got, err)
+	}
+	if _, err := NewClient("Hi").Greet(""); err == nil {
+		t.Fatal("empty name accepted")
+	}
+}

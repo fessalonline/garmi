@@ -1,6 +1,6 @@
 name: web
 kind: app
-dependencies: []
+dependencies: [shared]
 tasks:
   build:
     options:

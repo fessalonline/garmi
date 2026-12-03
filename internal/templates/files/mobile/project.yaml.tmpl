@@ -1,0 +1,27 @@
+name: [[ .Name ]]
+kind: app
+dependencies: [[ if .Web ]][[ "[" ]][[ .WebName ]][[ "]" ]][[ else ]][][[ end ]]
+tasks:
+  build:
+    options:
+      main: ./cmd/[[ .Name ]]
+      output: dist/preview/[[ .Name ]] # dist/mobile/ holds the gomobile outputs
+  test: {}
+  typecheck: {}
+  serve:
+    executor: dev-serve
+    cache: false
+    options:
+      port: 8090
+  ios:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: ios
+      appId: [[ .AppID ]]
+  android:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: android
+      appId: [[ .AppID ]]

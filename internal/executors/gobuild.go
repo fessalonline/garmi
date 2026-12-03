@@ -14,7 +14,7 @@ import (
 //
 // Options: main (default "."), output (default "dist/<project>"; "" compiles
 // without writing a binary, e.g. for libraries with main "./..."), tags,
-// ldflags.
+// ldflags, buildmode (e.g. c-shared for FFI libraries; needs cgo).
 type GoBuild struct{}
 
 // Name implements scheduler.Executor.
@@ -36,6 +36,9 @@ func (GoBuild) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invoca
 	args := []string{"build", "-trimpath"}
 	if tags := t.Option("tags", ""); tags != "" {
 		args = append(args, "-tags", tags)
+	}
+	if bm := t.Option("buildmode", ""); bm != "" {
+		args = append(args, "-buildmode="+bm)
 	}
 	if ld := t.Option("ldflags", ""); ld != "" {
 		args = append(args, "-ldflags", ld)

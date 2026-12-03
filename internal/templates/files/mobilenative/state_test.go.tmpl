@@ -1,0 +1,11 @@
+package [[ .Pkg ]]
+
+import "testing"
+
+func TestIncrement(t *testing.T) {
+	s := NewState()
+	s.Increment()
+	if s.Count != 1 {
+		t.Fatalf("Count = %d", s.Count)
+	}
+}

@@ -8,7 +8,7 @@ packs:
   - garmi-backend
   - garmi-frontend
   - garmi-devops
-  # - garmi-mobile         # Phase 4
+  # - garmi-mobile         # mobile apps: shared pages, capabilities, builds, native options
   # - garmi-ts-templates   # opt-in, only with script: ts pages
 
 agents:

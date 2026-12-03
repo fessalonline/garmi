@@ -1,0 +1,16 @@
+name: [[ .Name ]]
+kind: lib
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./...
+      output: ""
+  test: {}
+  typecheck: {}
+  ffi:
+    executor: go-build
+    options:
+      main: ./ffi
+      buildmode: c-shared
+      output: dist/lib[[ .Pkg ]][[ .SharedExt ]]

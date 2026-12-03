@@ -1,0 +1,12 @@
+package [[ .Pkg ]]
+
+import "testing"
+
+func TestCall(t *testing.T) {
+	if got := Call("greet", `{"name":"Ada"}`); got != `{"result":{"message":"Hello, Ada!"}}` {
+		t.Fatal(got)
+	}
+	if got := Call("nope", ""); got != `{"error":"unknown method \"nope\""}` {
+		t.Fatal(got)
+	}
+}

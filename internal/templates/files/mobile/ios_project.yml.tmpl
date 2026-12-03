@@ -1,0 +1,24 @@
+# XcodeGen spec (https://github.com/yonaskolb/XcodeGen). `garmi mobile build --platform ios`
+# runs `xcodegen generate` and builds for the simulator; open [[ .Pascal ]].xcodeproj for devices.
+name: [[ .Pascal ]]
+options:
+  bundleIdPrefix: [[ .AppIDPrefix ]]
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  [[ .Pascal ]]:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      # Built by gomobile bind of ../mobile.
+      - framework: ../dist/mobile/ios/Garmi.xcframework
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: [[ .Title ]]
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: [[ .AppID ]]

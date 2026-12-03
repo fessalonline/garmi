@@ -170,7 +170,7 @@ func TestPacksAddRemoveAndValidation(t *testing.T) {
 	err = bad.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unknown target "vim"`)
-	assert.Contains(t, err.Error(), "arrives with mobile support in Phase 4")
+	assert.NotContains(t, err.Error(), `unknown pack "garmi-mobile"`, "the mobile pack exists")
 	assert.Contains(t, err.Error(), `unknown pack "nope"`)
 	assert.Contains(t, err.Error(), "mcp.transport")
 }

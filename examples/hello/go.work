@@ -8,3 +8,5 @@ use ./apps/api
 use ./apps/web
 
 use ./libs/shared
+
+use ./apps/mobile

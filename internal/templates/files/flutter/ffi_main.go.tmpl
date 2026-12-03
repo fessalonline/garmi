@@ -1,0 +1,30 @@
+//go:build cgo
+
+// Command ffi exports the bridge as a C shared library for dart:ffi:
+// `garmi run ffi [[ .Name ]]` (go build -buildmode=c-shared). Requires cgo.
+package main
+
+/*
+#include <stdlib.h>
+*/
+import "C"
+
+import (
+	"unsafe"
+
+	bridge "[[ .ProjectModule ]]"
+)
+
+// GarmiCall handles one message. The caller frees the result with GarmiFree.
+//
+//export GarmiCall
+func GarmiCall(method, payload *C.char) *C.char {
+	return C.CString(bridge.Call(C.GoString(method), C.GoString(payload)))
+}
+
+// GarmiFree frees a string returned by GarmiCall.
+//
+//export GarmiFree
+func GarmiFree(p *C.char) { C.free(unsafe.Pointer(p)) }
+
+func main() {}

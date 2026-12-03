@@ -144,7 +144,7 @@ engine: scriggo     # scriggo (default) | quicktemplate | templ
 ssr: true           # render on the server (default true)
 wasm: counter       # optional island name (identifier)
 layout: main        # optional layout name
-platforms: [web]    # web (default) | ios | android  — behaviour arrives in Phase 4
+platforms: [web]    # web (default) | ios | android  — mobile apps load only pages listing their platform
 ---
 <h1>{{ title }}</h1>
 {% for _, u := range users %}
@@ -353,8 +353,9 @@ are skipped.
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
-| `garmi g mobile-app\|mobile-lib\|mobile-native\|interop-flutter` | Mobile generators | 4 |
-| `garmi g migrate --from=nestjs\|express\|nextjs` | Migration generators | 4 |
+| `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
+| `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |
+| `garmi g migrate <src> --from=nestjs\|express\|nextjs -p <app> [--module m]` | NestJS modules → `ModuleDef` packages; Express routes → controllers; Next.js pages → `.gox` | 4 |
 | `garmi run <task> [project...] [--skip-cache] [--parallel N] [--watch] [--affected --base ref] [--no-typecheck]` | build, test, ssr, graphql, typecheck (Go, `.gox`, TS), wasm, serve | 2 (serve, wasm, TS: 3) |
 | `garmi affected [--base=ref] [--explain]` | Projects affected by a change | 2 |
 | `garmi graph [--dot\|--json] [--validate]`, `graph deps`, `graph rdeps` | Project graph | 2 |
@@ -364,7 +365,7 @@ are skipped.
 | `-C, --cwd <dir>` | Global: run as if started in `<dir>` | 2 |
 | `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, tsgo, AI tools, mobile) | 2 (mobile: 4) |
 | `garmi ai init [--targets] [--packs]\|sync [--check] [--force]\|add\|remove\|status\|doctor\|mcp [--http addr]` | AI integration lifecycle | 3 |
-| `garmi mobile init\|build\|dev\|run\|doctor` | Mobile workflow | 4 |
+| `garmi mobile init <n>\|build --platform p [proj]\|dev [proj]\|run --platform p [proj]\|doctor [--platform p]` | Mobile workflow (build = `ios`/`android` task; run = build + adb / simctl install and launch) | 4 |
 
 **Plugins** are external binaries named `garmi-*` on `PATH` that speak a versioned JSON protocol
 over stdio. Go's `plugin` package is not used (it is platform-limited and needs exact toolchain
@@ -455,6 +456,7 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 | `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go, tsgo (optional) |
 | `wasm-build` | `tinygo build -target wasm` per island → `dist/wasm`, plus `wasm_exec.js` | TinyGo |
 | `dev-serve` | Air + reverse proxy with SSE HMR + `.gox`/CSS/island watchers (long-running, never cached) | Air, TinyGo (optional) |
+| `mobile-build` | Checks every prerequisite first, then `gomobile bind` → `dist/mobile/{android/garmi.aar,ios/Garmi.xcframework}` and Gradle `assembleDebug` / XcodeGen + `xcodebuild` (simulator); `mode: bind` stops after bind, `mode: native` needs `goxui` (never cached) | gomobile, Android SDK + NDK r26+, JDK 11+, Gradle, Xcode 15+, XcodeGen |
 
 **Dev serve** (`garmi run serve`): the `dev-serve` executor writes `dist/dev/air.toml` and
 starts Air (in its own process group) with `GARMI_DEV=1` and `ADDR` set to an internal port. The
@@ -528,18 +530,53 @@ description ≤1024 chars; agent files; MCP config, where a missing config is a 
 
 ---
 
-## 13. Mobile strategy (Phase 4)
+## 13. Mobile strategy
 
-- **Default**: Wails-style WebView. Same `main.go`, same `.gox` pages, same modules, compiled for
-  `GOOS=ios` / `GOOS=android`; assets served in-process from Go memory.
-- `pkg/mobile.Capabilities`: share, secure storage, biometrics, geolocation, haptics, camera,
-  notifications, battery, network, safe-area insets — with `ios` / `android` build-tagged
-  implementations. Unsupported calls return `ErrCapabilityNotAvailable` naming the platform.
-- `.gox` `platforms: [web, ios, android]` selects pages; mobile builds use the mobile layout
-  and ship only mobile-declared pages.
-- Opt-in: `g mobile-lib` (`gomobile bind` for SwiftUI/Compose shells), `g mobile-native`
-  (GOX, experimental, `.goxui` extension), `g interop-flutter` (Bridra/Synurang bridges).
-- `garmi doctor` validates Xcode, Android SDK + NDK r26+, JDK 11+, signing identities.
+**Default: Wails-style WebView.** A mobile app (`garmi g mobile-app`, `apps/<n>`) is Go: the
+same `.gox` pages and `modkit` modules as the web app, compiled for `GOOS=ios`/`android` with
+`gomobile bind`, and served in-process to a native WebView:
+
+```
+ native shell (Swift / Kotlin)            Go (gomobile-bound package apps/<n>/mobile)
+ ┌──────────────────────────┐  Start(host) ┌────────────────────────────────────────────┐
+ │ WKWebView / WebView      │─────────────▶│ app.New(gmobile.NewBridge(host), false)     │
+ │  loads http://127.0.0.1: │◀── URL ──────│ gmobile.Serve: 127.0.0.1:0, token → cookie  │
+ │ GarmiHost.call(cap, m, p)│◀── JSON ─────│ pkg/mobile.Capabilities (Share, Haptic, …)  │
+ └──────────────────────────┘              └────────────────────────────────────────────┘
+```
+
+- **Pages**: `mvc.Options{Platform, Layout: "mobile"}` loads only pages whose frontmatter lists
+  the platform (`platforms: [web, ios, android]`) and renders them in `layouts/mobile.gox`.
+  `--web <app>` reuses that web app's `site.Files`, `site.Globals` and `site.Data`, so pages
+  and page data are written once; shared logic lives in `libs/*` modules.
+- **Server**: `gmobile.Serve` listens on loopback only and requires a per-launch random token
+  (query once, then an HttpOnly SameSite=Strict cookie); other local apps get 403.
+- **Capabilities**: `pkg/mobile.Capabilities` (share, secure storage, biometrics, geolocation,
+  haptics, camera, notifications, battery, network, safe-area insets) is an interface
+  injected by constructor. On devices it is a JSON bridge to the shell's `Host`; elsewhere
+  `Unavailable`. Unsupported calls return `*CapabilityError` (`errors.Is` →
+  `ErrCapabilityNotAvailable`) naming capability and platform. Build-tagged `ios.go`,
+  `android.go` and `desktop.go` set `mobile.Current()`.
+- **Build**: the `mobile-build` executor (tasks `ios`, `android`) validates gomobile, Xcode /
+  XcodeGen or Android SDK / NDK r26+ / JDK 11+ / Gradle *before* invoking anything and reports
+  every missing prerequisite with its fix. `garmi mobile dev` previews in a desktop browser
+  (`GARMI_MOBILE_PLATFORM=android` for the Android page set).
+- **Opt-in alternatives**: `g mobile-lib` (gomobile-bind library for SwiftUI/Compose apps),
+  `g mobile-native` (GOX native UI, `.goxui`, experimental: needs an external `goxui`
+  compiler, otherwise `ErrGOXNotAvailable`), `g interop-flutter` (Go `Call(method, json)`
+  exported from a cgo C shared library + a `dart:ffi` binding; Bridra/Synurang bridges can wrap
+  the same message shape but are not scaffolded).
+- `garmi doctor` / `garmi mobile doctor` report gomobile, Xcode version, XcodeGen, signing
+  identities (advisory), ANDROID_HOME, ANDROID_NDK_HOME (r26+), JDK 11+.
+
+**Migrations** (`garmi g migrate`) are scaffolds, not translators. NestJS: every `@Module`
+becomes a package with `ModuleDef`, DTO/entity structs, services (constructor injection of
+module-local services) and controllers with `//go:route` handlers that decode params, query and
+body and call the service; ported method bodies are left as `TODO(migrate)` comments returning
+`ErrNotImplemented` (HTTP 501). Express: `router.get(...)`/`app.post(...)` (with `app.use`
+mount prefixes) become controller methods answering 501. Next.js: `pages/**` and
+`app/**/page.tsx` become `.gox` stubs; API routes, layouts and catch-all routes are reported,
+not converted. The output always compiles and wires (`garmi g wire`).
 
 ---
 
@@ -554,7 +591,11 @@ description ≤1024 chars; agent files; MCP config, where a missing config is a 
 | R5 | TinyGo lags Go releases and lacks parts of the stdlib | Med | Med | Islands restricted to a documented subset; `garmi doctor` checks the version pairing |
 | R6 | fx pulled in for lifecycle only; it could creep into resolution | Med | Med | `pkg/modkit` exposes only hooks, never the fx provider API; docs and review rules forbid it |
 | R7 | AI tool paths change upstream | Med | Med | Adapters isolated per target; `garmi ai doctor` validates layout |
-| R8 | Mobile WebView toolchains are heavy and platform-specific | High | Med | Phase 4 only; fail fast with actionable `doctor` output |
+| R8 | Mobile WebView toolchains are heavy and platform-specific; the Swift/Kotlin shells and Gradle/XcodeGen builds were not run in CI (developed on Linux without Xcode or an Android SDK) | High | Med | Go side verified (`GOOS=android go vet`, unit tests, desktop preview); `mobile-build` fails fast with actionable errors; validate shells on macOS + Android SDK before release |
+| R10 | gomobile's generated Swift/ObjC names (`MobileStart`, `MobileHostProtocol`) and Java names (`mobile.Mobile`, `mobile.Host`) follow gomobile's documented prefixing but were not compiled here | Med | Med | Names live only in the two shell templates; fix there once verified |
+| R11 | GOX native UI (`.goxui`) has no shipped compiler | High | Low | Marked experimental; builds return `ErrGOXNotAvailable`; WebView is the default |
+| R12 | Bridra/Synurang Flutter bridge APIs are not pinned | Med | Low | Scaffold plain `dart:ffi` + JSON; document wrapping instead of guessing APIs |
+| R13 | Migration parsing is pattern-based (no TS compiler) and misses unusual syntax | Med | Low | Output always compiles; unrecognised constructs are reported as notes or `TODO(migrate)` |
 | R9 | `go.mod` floor is driven by dependency minimums (currently Go 1.26) | Med | Low | Track the floor in `go.mod`; policy is "current Go minus one" |
 
 ---
@@ -566,7 +607,7 @@ description ≤1024 chars; agent files; MCP config, where a missing config is a 
 | 1 | 1–2 | Docs; workspace scaffold; `modkit`, `routing`, `gox`, `uow`, `observe` | `go build`, `go test ./pkg/...`, `garmi --help` |
 | 2 | 3–6 | Workspace config/discovery/graph; scheduler + cache; executors; generators; CLI; `examples/hello` | graph validate, boundary lint, build, test, cache verify on example |
 | 3 | 7–10 | AI manifest + adapters + packs; MCP server; `pkg/tsmap`; dev-serve | AI init/sync/doctor; MCP list_tools; typecheck; serve |
-| 4 | 11–12 | `pkg/mobile`; mobile + migrate generators; `garmi mobile`; doctor | doctor mobile status; mobile-app scaffold builds; migrate fixture compiles |
+| 4 | 11–12 | `pkg/mobile`; mobile + migrate generators; `garmi mobile`; doctor; `examples/hello` mobile target | doctor mobile status; mobile-app scaffold builds; migrate fixture compiles; boundary lint passes |
 
 ---
 

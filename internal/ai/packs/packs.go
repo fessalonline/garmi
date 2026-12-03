@@ -19,7 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed all:garmi-core all:garmi-backend all:garmi-frontend all:garmi-devops all:garmi-ts-templates agents rules
+//go:embed all:garmi-core all:garmi-backend all:garmi-frontend all:garmi-devops all:garmi-ts-templates all:garmi-mobile agents rules
 var files embed.FS
 
 // Skill is one skill of a pack.
@@ -49,16 +49,13 @@ const (
 )
 
 // Names lists the packs that can be installed.
-func Names() []string { return []string{Core, Backend, Frontend, DevOps, TSTemplates} }
+func Names() []string { return []string{Core, Backend, Frontend, DevOps, TSTemplates, Mobile} }
 
 // ErrUnknownPack is returned for a pack that does not exist.
 var ErrUnknownPack = errors.New("unknown pack")
 
 // Skills returns the skills of a pack, sorted by name.
 func Skills(pack string) ([]Skill, error) {
-	if pack == Mobile {
-		return nil, fmt.Errorf("%w %q: the mobile pack arrives with mobile support in Phase 4", ErrUnknownPack, pack)
-	}
 	ents, err := fs.ReadDir(files, pack)
 	if err != nil || pack == "agents" || pack == "rules" {
 		return nil, fmt.Errorf("%w %q (available: %s)", ErrUnknownPack, pack, strings.Join(Names(), ", "))

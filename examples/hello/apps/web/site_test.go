@@ -22,7 +22,7 @@ func TestPagesRender(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	body, _ := io.ReadAll(rec.Result().Body)
-	if rec.Code != 200 || !strings.Contains(string(body), "Web") {
+	if rec.Code != 200 || !strings.Contains(string(body), "One Go codebase") {
 		t.Fatalf("GET / = %d %q", rec.Code, body)
 	}
 }

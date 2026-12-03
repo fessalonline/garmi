@@ -40,7 +40,11 @@ with a later phase do not exist yet. Do not invent them; say which phase deliver
 | Provision / refresh AI files | `garmi ai init [--targets=…]`, `garmi ai sync [--check]` | 3 |
 | Packs, status, AI health | `garmi ai add\|remove <pack>`, `garmi ai status`, `garmi ai doctor` | 3 |
 | Start MCP server | `garmi ai mcp [--http addr]` | 3 |
-| Mobile workflow | `garmi mobile init\|build\|dev\|run\|doctor` | 4 |
+| Create a mobile app sharing web pages | `garmi mobile init <name> --web <webapp> [--app-id=…]` | 4 |
+| Mobile prerequisites | `garmi mobile doctor [--platform ios\|android]` | 4 |
+| Preview / build / run on device | `garmi mobile dev\|build\|run --platform ios\|android [project]` | 4 |
+| Native lib / GOX UI / Flutter bridge | `garmi g mobile-lib\|mobile-native\|interop-flutter <name>` | 4 |
+| Migrate NestJS / Express / Next.js | `garmi g migrate <src> --from=nestjs\|express\|nextjs -p <app>` | 4 |
 
 ## Never do this
 
@@ -58,6 +62,9 @@ with a later phase do not exist yet. Do not invent them; say which phase deliver
 - Never fake a missing toolchain (TinyGo, tsgo, gqlgen, Xcode, NDK). Return the named
   `Err…NotAvailable`/`Err…NotInstalled` error with guidance.
 - Never use `script: ts` on performance-sensitive pages.
+- Never ship a page to mobile implicitly: list `platforms: [web, ios, android]` in its frontmatter.
+- Never call native APIs except through an injected `mobile.Capabilities`; handle
+  `ErrCapabilityNotAvailable` instead of assuming a capability exists.
 - Never hand-edit files managed by `garmi ai sync` (listed in `garmi-ai.lock`). Edit
   `garmi-ai.yaml` or the pack, then re-sync.
 - Never run `garmi ai sync` in the Garmi repository itself; it is for workspaces.
@@ -72,7 +79,7 @@ engine: scriggo     # scriggo (default) | quicktemplate | templ
 ssr: true           # bool (default true)
 wasm: counter       # optional island name, must be a Go identifier
 layout: main        # optional layout name (layouts/<name>.gox)
-platforms: [web]    # web (default) | ios | android  (behaviour: Phase 4)
+platforms: [web]    # web (default) | ios | android  (mobile apps load only listed pages)
 ---
 ```
 

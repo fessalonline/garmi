@@ -1,0 +1,27 @@
+name: mobile
+kind: app
+dependencies: [web]
+tasks:
+  build:
+    options:
+      main: ./cmd/mobile
+      output: dist/preview/mobile # dist/mobile/ holds the gomobile outputs
+  test: {}
+  typecheck: {}
+  serve:
+    executor: dev-serve
+    cache: false
+    options:
+      port: 8090
+  ios:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: ios
+      appId: dev.garmi.hello
+  android:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: android
+      appId: dev.garmi.hello

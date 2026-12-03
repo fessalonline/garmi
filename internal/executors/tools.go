@@ -103,6 +103,6 @@ func exeSuffix() string {
 // Default returns a registry with every built-in executor.
 func Default() *scheduler.Registry {
 	return scheduler.NewRegistry(
-		GoBuild{}, GoTest{}, SSRBuild{}, GraphQLGen{}, Typecheck{}, WasmBuild{}, DevServe{},
+		GoBuild{}, GoTest{}, SSRBuild{}, GraphQLGen{}, Typecheck{}, WasmBuild{}, DevServe{}, MobileBuild{},
 	)
 }

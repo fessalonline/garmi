@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/mfessal/garmi/internal/executors"
 
 	"github.com/mfessal/garmi/pkg/tsmap"
 )
@@ -34,6 +37,33 @@ func find(rs []Result, name string) Result {
 		}
 	}
 	return Result{}
+}
+
+// noMobile is a system with no mobile toolchain.
+func noMobile() executors.MobileEnv {
+	return executors.MobileEnv{GOOS: "linux", Getenv: func(string) string { return "" },
+		LookPath: func(n string) (string, error) { return "", exec.ErrNotFound },
+		Output:   func(context.Context, string, ...string) (string, error) { return "", exec.ErrNotFound },
+		ReadFile: func(string) ([]byte, error) { return nil, os.ErrNotExist },
+		ReadDir:  func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist }}
+}
+
+func TestMain(m *testing.M) {
+	MobileEnv = noMobile
+	os.Exit(m.Run())
+}
+
+func TestDoctorMobile(t *testing.T) {
+	rs := Run(context.Background(), fakeProber{installed: map[string]string{"go": "go1.26.1", "git": "git"}})
+	for _, name := range []string{"mobile: gomobile", "mobile: Xcode", "mobile: Android SDK (ANDROID_HOME)", "mobile: Android NDK (ANDROID_NDK_HOME)", "mobile: JDK"} {
+		assert.Equal(t, Missing, find(rs, name).Status, name)
+	}
+	assert.Contains(t, find(rs, "mobile: Android SDK (ANDROID_HOME)").Detail, "set ANDROID_HOME")
+	assert.Contains(t, find(rs, "mobile: JDK").Detail, "JDK 11+")
+	assert.Contains(t, find(rs, "mobile: Xcode").Detail, "macOS with Xcode 15+")
+	var out bytes.Buffer
+	assert.True(t, Print(&out, rs), "missing mobile toolchains do not fail doctor")
+	assert.Len(t, Mobile(context.Background(), noMobile(), "android"), 4)
 }
 
 func TestDoctor(t *testing.T) {

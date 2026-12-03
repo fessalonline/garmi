@@ -1,0 +1,21 @@
+name: [[ .Name ]]
+kind: app
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./...
+      output: ""
+  test: {}
+  ios:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: ios
+      mode: native
+  android:
+    executor: mobile-build
+    cache: false
+    options:
+      platform: android
+      mode: native

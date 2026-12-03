@@ -35,6 +35,9 @@ type Options struct {
 	Globals map[string]any
 	// Platform keeps only pages that declare it (default "web").
 	Platform gox.Platform
+	// Layout, when set, replaces the layout of every page that declares one
+	// (mobile builds use their mobile layout, e.g. "mobile").
+	Layout string
 	// CompiledTS holds the JavaScript the ssr-build executor compiles from
 	// `script: ts` pages (dist/ssr/ts), at "<page path>.js" relative to the
 	// pages directory. A TS page without it is served as an error and listed
@@ -84,6 +87,16 @@ func Load(fsys fs.FS, opts Options) (*Views, error) {
 	pages, err := parseDir(fsys, opts.PagesDir, false)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Layout != "" {
+		if _, ok := byName[opts.Layout]; !ok {
+			return nil, fmt.Errorf("mvc: layout %q not found in %s", opts.Layout, opts.LayoutsDir)
+		}
+		for _, d := range pages {
+			if d.Frontmatter.Layout != "" {
+				d.Frontmatter.Layout = opts.Layout
+			}
+		}
 	}
 	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: byName, Globals: withIslands(opts.Globals)})
 	ts := gox.NewGoja(gox.GojaOptions{Layouts: engine, CompiledJS: func(d *gox.Document) ([]byte, error) {

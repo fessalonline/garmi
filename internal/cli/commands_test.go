@@ -6,8 +6,12 @@ import (
 	"path/filepath"
 	"testing"
 
+	"context"
+	"github.com/mfessal/garmi/internal/doctor"
+	"github.com/mfessal/garmi/internal/executors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"os/exec"
 )
 
 func garmi(t *testing.T, dir string, args ...string) (string, error) {
@@ -92,8 +96,12 @@ func TestCLIAI(t *testing.T) {
 	out, err = garmi(t, ws, "ai", "remove", "garmi-ts-templates")
 	require.NoError(t, err, out)
 	assert.NoFileExists(t, filepath.Join(ws, ".claude/skills/garmi-ts-pages/SKILL.md"))
-	_, err = garmi(t, ws, "ai", "add", "garmi-mobile")
-	assert.ErrorContains(t, err, "Phase 4")
+	out, err = garmi(t, ws, "ai", "add", "garmi-mobile")
+	require.NoError(t, err, out)
+	assert.FileExists(t, filepath.Join(ws, ".claude/skills/garmi-mobile-capabilities/SKILL.md"))
+	assert.FileExists(t, filepath.Join(ws, ".agents/skills/garmi-mobile-build/SKILL.md"))
+	_, err = garmi(t, ws, "ai", "remove", "garmi-mobile")
+	require.NoError(t, err)
 
 	out, err = garmi(t, ws, "ai", "status")
 	require.NoError(t, err)
@@ -109,4 +117,44 @@ func TestCLIAI(t *testing.T) {
 	require.NoError(t, err, out)
 	assert.FileExists(t, filepath.Join(ws, ".cursor/skills/garmi-module/SKILL.md"))
 	assert.NoDirExists(t, filepath.Join(ws, ".claude/skills"))
+}
+
+func TestCLIMobile(t *testing.T) {
+	orig := doctor.MobileEnv
+	t.Cleanup(func() { doctor.MobileEnv = orig })
+	doctor.MobileEnv = func() executors.MobileEnv {
+		return executors.MobileEnv{GOOS: "linux", Getenv: func(string) string { return "" },
+			LookPath: func(string) (string, error) { return "", exec.ErrNotFound },
+			Output:   func(context.Context, string, ...string) (string, error) { return "", exec.ErrNotFound },
+			ReadFile: func(string) ([]byte, error) { return nil, os.ErrNotExist },
+			ReadDir:  func(string) ([]os.DirEntry, error) { return nil, os.ErrNotExist }}
+	}
+	base := t.TempDir()
+	_, err := garmi(t, base, "new", "ws")
+	require.NoError(t, err)
+	ws := filepath.Join(base, "ws")
+
+	out, err := garmi(t, ws, "mobile", "build", "--platform", "android")
+	assert.ErrorContains(t, err, "no mobile project declares task \"android\"")
+
+	out, err = garmi(t, ws, "mobile", "init", "phone", "--app-id", "com.acme.phone")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "CREATE apps/phone/android/app/src/main/java/com/acme/phone/MainActivity.kt")
+	out, err = garmi(t, ws, "list")
+	require.NoError(t, err)
+	assert.Contains(t, out, "android,build,ios,serve,test,typecheck")
+
+	_, err = garmi(t, ws, "mobile", "build", "--platform", "windows")
+	assert.ErrorContains(t, err, "--platform must be ios or android")
+	_, err = garmi(t, ws, "mobile", "build", "--platform", "ios", "nope")
+	assert.ErrorContains(t, err, "nope")
+	_, err = garmi(t, ws, "mobile", "run", "--platform", "android")
+	assert.ErrorIs(t, err, executors.ErrADBNotAvailable, "the installer is checked before building")
+	_, err = garmi(t, ws, "mobile", "run", "--platform", "ios", "phone")
+	assert.ErrorIs(t, err, executors.ErrXcodeNotAvailable)
+
+	out, err = garmi(t, ws, "mobile", "doctor", "--platform", "android")
+	assert.ErrorContains(t, err, "mobile prerequisites are missing")
+	assert.Contains(t, out, "mobile: Android NDK")
+	assert.NotContains(t, out, "Xcode")
 }

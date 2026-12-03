@@ -3,6 +3,9 @@
 This workspace was generated with the `garmi` CLI and then edited by hand in a few places:
 `apps/api/greetings/service.go` (and its test) now use `libs/shared`, `apps/api/project.yaml`
 declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
+For the mobile target, `apps/web/site.go` puts `shared.Tagline()` into the page data (so
+`apps/web/project.yaml` depends on `shared`), and `pages/index.gox` and `pages/about.gox` list
+`platforms: [web, ios, android]`.
 
 ```sh
 garmi new hello --garmi-path ../..        # run from examples/
@@ -18,6 +21,7 @@ garmi g page 'users/[id]' -p web
 garmi g migration create_users -p api
 garmi g wire -p api
 garmi g wire -p web
+garmi mobile init mobile --web web --app-id dev.garmi.hello
 ```
 
 Checks (run from this directory):
@@ -31,7 +35,15 @@ garmi run ssr
 garmi run typecheck        # skips TypeScript with a message unless TypeScript 7.1 is installed
 garmi cache verify
 garmi run serve web        # dev server on http://localhost:8080 with live reload
+garmi mobile dev           # mobile preview on http://localhost:8090 (mobile layout, mobile pages only)
+garmi mobile doctor        # what the iOS / Android builds need on this machine
+garmi mobile build --platform android    # or ios (macOS + Xcode); fails fast if a toolchain is missing
 ```
+
+`apps/mobile` is a WebView app that shares the web app: it renders the web app's pages that list
+`ios`/`android` in `apps/web/layouts/mobile.gox`, with the same page data, so `/` and `/about`
+show the shared tagline and `/stats` (web only) is not part of the app. Its `android/` and `ios/`
+folders are the native shells.
 
 `/stats` is a TypeScript page. To type-check and serve it, install TypeScript 7.1 (`npm install
 --save-dev typescript@^7.1`, which needs Node.js), then run `garmi run typecheck` and

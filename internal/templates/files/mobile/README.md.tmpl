@@ -1,0 +1,25 @@
+# [[ .Name ]] (mobile)
+
+The mobile app uses Garmi's default mobile path: Go serves[[ if .Web ]] the [[ .WebName ]] app's[[ end ]] `.gox` pages
+in-process, and a native WebView shell shows them. Only pages whose frontmatter lists `ios` or
+`android` ship, and they are rendered with `layouts/mobile.gox`.
+
+| Path | What |
+|---|---|
+| `app.go` | `New(caps, dev)`: the HTTP handler shared by devices and the desktop preview |
+| `mobile/` | gomobile-bound entry point (`Start(host)`, `Stop()`) |
+| `cmd/[[ .Name ]]/` | Desktop preview (no native capabilities) |
+| `android/` | Kotlin WebView shell (Gradle) |
+| `ios/` | SwiftUI WKWebView shell (XcodeGen spec) |
+
+```sh
+garmi mobile doctor                       # prerequisites
+garmi mobile dev [[ .Name ]]                       # desktop preview with live reload on :8090
+garmi mobile build --platform android [[ .Name ]]  # gomobile bind + Gradle → android/app/build/outputs/apk/debug
+garmi mobile build --platform ios [[ .Name ]]      # gomobile bind + XcodeGen + xcodebuild (macOS)
+garmi mobile run --platform android [[ .Name ]]    # build, install with adb, launch
+```
+
+Native capabilities go through `pkg/mobile.Capabilities`. The shells implement share, haptics,
+battery, network and safe-area insets (iOS). The others report `ErrCapabilityNotAvailable` until
+you implement them in `GarmiHost.kt` / `GarmiHost.swift` and list them in `supported()`.

@@ -1,0 +1,44 @@
+// Package [[ .Pkg ]] is the Go side of a Flutter bridge. Flutter calls Call(method,
+// payload) through dart:ffi (flutter/lib/[[ .Pkg ]]_bridge.dart → ffi/main.go,
+// built as a C shared library by `garmi run ffi [[ .Name ]]`). Messages are a
+// method name plus a JSON payload, and the reply is JSON.
+package [[ .Pkg ]]
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// handlers maps method names to implementations. Add methods here.
+var handlers = map[string]func(json.RawMessage) (any, error){
+	"greet": func(p json.RawMessage) (any, error) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(p, &in); err != nil {
+			return nil, err
+		}
+		return map[string]string{"message": "Hello, " + in.Name + "!"}, nil
+	},
+}
+
+// Call dispatches one message and returns {"result": …} or {"error": "…"}.
+func Call(method, payload string) string {
+	h, ok := handlers[method]
+	if !ok {
+		return reply(nil, fmt.Errorf("unknown method %q", method))
+	}
+	if payload == "" {
+		payload = "{}"
+	}
+	return reply(h(json.RawMessage(payload)))
+}
+
+func reply(v any, err error) string {
+	out := map[string]any{"result": v}
+	if err != nil {
+		out = map[string]any{"error": err.Error()}
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
