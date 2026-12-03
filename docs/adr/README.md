@@ -10,6 +10,7 @@ Architectural changes need an accepted ADR before implementation (see
 | [0002](0002-use-dco-not-cla.md) | Use the DCO, not a CLA | Accepted |
 | [0003](0003-vanity-import-path.md) | Use the vanity import path `garmi.dev/garmi` | Superseded by 0004 |
 | [0004](0004-github-module-path.md) | Use the GitHub module path `github.com/fessalonline/garmi` | Accepted |
+| [0005](0005-controller-rendered-views-and-resource-generator.md) | Controller-rendered views and the `garmi g resource` generator | Accepted |
 
 ## Writing a new ADR
 
