@@ -1,0 +1,62 @@
+package gox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// Template is a compiled page.
+type Template interface {
+	// Render writes the page to w. vars supplies values for the variables the
+	// engine declared (see ScriggoOptions.Vars).
+	Render(ctx context.Context, w io.Writer, vars map[string]any) error
+}
+
+// Engine compiles parsed .gox documents.
+type Engine interface {
+	Name() EngineName
+	Compile(doc *Document) (Template, error)
+}
+
+var (
+	// ErrRequiresCodegen is returned when rendering a page whose engine
+	// (quicktemplate, templ) generates Go code at build time.
+	ErrRequiresCodegen = errors.New("gox: engine renders through generated Go code; run the ssr-build executor (`garmi run ssr`) and call the generated function")
+	// ErrEngineMismatch is returned when a document is compiled by an engine
+	// other than the one its frontmatter selects.
+	ErrEngineMismatch = errors.New("gox: engine mismatch")
+	// ErrTSRuntimeUnavailable is returned for `script: ts` pages until the opt-in
+	// goja runtime is wired in (Phase 3).
+	ErrTSRuntimeUnavailable = errors.New("gox: `script: ts` pages need the opt-in goja TypeScript runtime, which is not available yet; use `script: go`")
+	// ErrUnsupported is returned for template constructs an engine cannot express.
+	ErrUnsupported = errors.New("gox: unsupported construct")
+)
+
+func checkEngine(doc *Document, want EngineName) error {
+	if doc.Frontmatter.Engine != want {
+		return fmt.Errorf("%w: %s selects engine %q, compiled with %q", ErrEngineMismatch, doc.Name, doc.Frontmatter.Engine, want)
+	}
+	if doc.Frontmatter.Script == ScriptTS {
+		return fmt.Errorf("%s: %w", doc.Name, ErrTSRuntimeUnavailable)
+	}
+	return nil
+}
+
+// CodegenTemplate holds the source generated for a code-generating engine.
+// Rendering it at runtime is not possible; Render returns ErrRequiresCodegen.
+type CodegenTemplate struct {
+	Engine EngineName
+	// FileName is the suggested output file name, e.g. "index.qtpl".
+	FileName string
+	// FuncName is the generated function or component name.
+	FuncName string
+	// Source is the generated .qtpl or .templ source.
+	Source []byte
+}
+
+// Render always fails with ErrRequiresCodegen.
+func (t *CodegenTemplate) Render(context.Context, io.Writer, map[string]any) error {
+	return fmt.Errorf("%s (%s): %w", t.FileName, t.Engine, ErrRequiresCodegen)
+}

@@ -1,0 +1,88 @@
+package gox
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseSegmentsAndPositions(t *testing.T) {
+	src := "---\nssr: true\n---\n<p>{{ name }}</p>\n{% if x %}y{% end %}{# note #}\n"
+	doc, err := Parse("p.gox", []byte(src))
+	require.NoError(t, err)
+	assert.Equal(t, 4, doc.BodyLine)
+
+	type seg struct {
+		kind      SegmentKind
+		content   string
+		line, col int
+	}
+	var got []seg
+	for _, s := range doc.Segments {
+		got = append(got, seg{s.Kind, s.Content, s.Line, s.Col})
+		assert.Equal(t, s.Raw, src[s.Offset:s.Offset+len(s.Raw)], "Offset must index into the file")
+	}
+	assert.Equal(t, []seg{
+		{SegText, "<p>", 4, 1},
+		{SegExpr, " name ", 4, 4},
+		{SegText, "</p>\n", 4, 14},
+		{SegStmt, " if x ", 5, 1},
+		{SegText, "y", 5, 11},
+		{SegStmt, " end ", 5, 12},
+		{SegComment, " note ", 5, 21},
+		{SegText, "\n", 5, 31},
+	}, got)
+	assert.Equal(t, doc.Body, doc.TemplateSource())
+}
+
+func TestParseIgnoresDelimitersInStrings(t *testing.T) {
+	doc, err := Parse("p.gox", []byte(`{% s := "%}" %}{{ "}}" + s }}`))
+	require.NoError(t, err)
+	require.Len(t, doc.Segments, 2)
+	assert.Equal(t, ` s := "%}" `, doc.Segments[0].Content)
+	assert.Equal(t, ` "}}" + s `, doc.Segments[1].Content)
+}
+
+func TestParseUnterminated(t *testing.T) {
+	for src, want := range map[string]string{
+		"<p>\n  {% if x \n": `p.gox:2:3: unterminated {% block: missing "%}"`,
+		"{{ name":           `p.gox:1:1: unterminated {{ block: missing "}}"`,
+		"a {# c":            `p.gox:1:3: unterminated {# block`,
+		"{{ \"x }}":         `unterminated {{ block`,
+		"---\nscript: ts\n---\n<script lang=\"ts\">let x = 1": `p.gox:4:1: unterminated <script lang="ts"> block`,
+	} {
+		_, err := Parse("p.gox", []byte(src))
+		require.Error(t, err, src)
+		assert.Contains(t, err.Error(), want, src)
+	}
+}
+
+func TestParseTypeScriptBlocks(t *testing.T) {
+	src := "---\nscript: ts\n---\n<div>{{ a }}</div>\n<script lang=\"ts\">\nconst n: number = {{1}};\n</script>\n<p>after</p>\n"
+	doc, err := Parse("p.gox", []byte(src))
+	require.NoError(t, err)
+	blocks := doc.ScriptBlocks()
+	require.Len(t, blocks, 1)
+	b := blocks[0]
+	assert.Equal(t, "\nconst n: number = {{1}};\n", b.Content, "template delimiters inside TS are not parsed")
+	assert.Equal(t, 5, b.Line)
+	assert.Equal(t, 1, b.Col)
+	assert.Equal(t, 5, b.ContentLine)
+	assert.Equal(t, 19, b.ContentCol)
+	assert.Equal(t, b.Content, src[b.ContentOffset:b.ContentOffset+len(b.Content)])
+	assert.Equal(t, "<div>{{ a }}</div>\n\n\n\n<p>after</p>\n", doc.TemplateSource(), "TS removed, newlines kept")
+}
+
+func TestParseTypeScriptRequiresScriptTS(t *testing.T) {
+	_, err := Parse("p.gox", []byte("<p>x</p>\n<script lang='ts'>let a = 1</script>"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `p.gox:2:1: <script lang="ts"> block requires "script: ts"`)
+}
+
+func TestPlainScriptTagIsText(t *testing.T) {
+	doc, err := Parse("p.gox", []byte(`<script>let a = 1</script>`))
+	require.NoError(t, err)
+	require.Len(t, doc.Segments, 1)
+	assert.Equal(t, SegText, doc.Segments[0].Kind)
+}

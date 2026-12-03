@@ -1,0 +1,473 @@
+# Garmi — Architecture and Engineering Handbook
+
+> Working name: **Project Algebra**. Product name: **Garmi**. Module path: `github.com/mfessal/garmi`.
+> This handbook is the source of truth for architecture. `AGENTS.md` and `CLAUDE.md` are
+> operational summaries of it; if they ever disagree with this file, this file wins and the
+> others are bugs.
+
+---
+
+## 1. Vision and positioning
+
+Garmi is a **Go-native full-stack web framework** and a **Go-native monorepo CLI** (`garmi`).
+
+- **Backend** borrows proven *structure* from NestJS (modules, providers, exports), .NET
+  (controllers and minimal APIs) and Spring Boot (explicit configuration) — but none of their
+  *runtime magic*: no decorators, no reflection-based injection, no proxy transactions.
+- **Frontend** borrows *ideas* from Angular (signals, file-system routing), Vue (single-file
+  co-location) and Next.js (SSR, islands) — **without any JavaScript frontend framework**.
+  Pages are `.gox` files rendered server-side by Go; interactivity comes from Go/TinyGo
+  islands compiled to WebAssembly.
+- **Monorepo tooling** offers the Nx feature set (project graph, affected, content-addressed
+  cache, generators, executors, plugins) implemented in Go, with `go.work` as the source of
+  truth for module membership.
+- **AI integration is first-class**: a single manifest (`garmi-ai.yaml`) provisions skills,
+  agents, rules and an MCP server for Claude Code, Cursor, Copilot and Codex.
+
+Positioning in one line: *"Nest-shaped modules, Next-shaped pages, Nx-shaped workspace — all
+compiled Go, all explicit."*
+
+---
+
+## 2. Architecture overview
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│  garmi CLI (Cobra)                                                       │
+│  new · generate · run · affected · graph · lint · cache · doctor · ai    │
+│  mobile · list · plugins (garmi-* binaries over versioned JSON/stdio)    │
+├──────────────────────────────────────────────────────────────────────────┤
+│  Workspace engine (internal/)                                            │
+│  workspace (config, discovery, graph) → scheduler (DAG, cache)           │
+│  → executors (go-build, go-test, wasm-build, ssr-build, graphql-gen,     │
+│    typecheck, dev-serve) · generators (embedded templates) · ai (mcp)    │
+├──────────────────────────────────────────────────────────────────────────┤
+│  Application runtime (pkg/)                                              │
+│  modkit (ModuleDef, Registry, fx lifecycle) · routing (router, tags)     │
+│  gox (frontmatter, parser, engines) · mvc · uow · tsmap · mobile         │
+│  observe (slog)                                                          │
+├──────────────────────────────────────────────────────────────────────────┤
+│  User application (composition root in cmd/<app>/main.go)                │
+│  feature modules: domain types + ports │ adapters (sqlc/ent/gorm, http)  │
+│  pages/*.gox · islands/*.go (TinyGo → WASM)                              │
+├──────────────────────────────────────────────────────────────────────────┤
+│  Go toolchain · TinyGo · gqlgen · Scriggo · quicktemplate · templ · tsgo │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Dependencies point **downward only**. `pkg/` never imports `internal/`. Feature modules never
+import each other's implementation files; they depend on exported ports.
+
+**Approved third-party Go dependencies** (pinned in `go.mod`, added in the phase that first
+imports them): `github.com/spf13/cobra`, `go.uber.org/fx` (lifecycle only),
+`github.com/open2b/scriggo`, `gopkg.in/yaml.v3`, `github.com/stretchr/testify` (Phase 1);
+`github.com/99designs/gqlgen`, `go.uber.org/mock`, `github.com/valyala/quicktemplate`,
+`github.com/a-h/templ` (Phase 2); `github.com/modelcontextprotocol/go-sdk`,
+`github.com/dop251/goja` (opt-in TS runtime only) (Phase 3).
+
+---
+
+## 3. The ModuleDef system
+
+Every feature is a bounded context expressed as a `modkit.ModuleDef`:
+
+```go
+type ModuleDef struct {
+    Name        string
+    Imports     []Module // other modules whose Exports this module may use
+    Providers   []any    // constructor functions (func(deps...) T or (T, error))
+    Controllers []any    // constructor functions for controllers
+    Exports     []any    // subset of Providers (or re-exported imports) visible to importers
+}
+
+type Module interface{ Def() ModuleDef }
+```
+
+Rules:
+
+1. **Exports ⊆ Providers ∪ Exports(Imports).** `Registry.Validate` rejects anything else.
+2. **Import graph is a DAG.** `Registry.Resolve` returns modules in dependency order and fails
+   with an error naming the cycle (`a -> b -> a`).
+3. **Provider identity is the constructor's first result type.** It is read once at boot to
+   validate exports. It is never used to *build* anything.
+4. **A module is the unit of encapsulation** that `garmi lint boundaries` enforces: another
+   module may only use symbols that appear in this module's `Exports`.
+
+---
+
+## 4. Dependency injection strategy
+
+**Constructor injection is the default and only DI mechanism for providers.**
+
+- Providers are plain constructor functions: `func NewUserService(repo UserRepository, uow uow.UnitOfWork) *UserService`.
+- The composition root (`cmd/<app>/main.go`) calls constructors explicitly, in order.
+- `garmi g wire` *generates* that explicit call sequence from `ModuleDef`s so that a missing
+  dependency is a **compile error**, not a runtime panic.
+- **No reflection-based dependency resolution.** No container that inspects types at runtime
+  to decide what to build.
+- **`go.uber.org/fx` is used only for lifecycle** (`OnStart` / `OnStop` hooks, ordered start,
+  reverse-ordered stop, signal-aware shutdown). `pkg/modkit/lifecycle.go` builds an `fx.App`
+  containing exactly one `fx.Invoke` that appends hooks; it never calls the fx provider API.
+
+Rationale: reflection-based containers (Nest, Spring, `dig` used as a resolver) move wiring
+errors to startup, hide the dependency graph from tooling, and cost latency on boot. Explicit
+constructors keep the graph greppable, refactorable by `gopls`, and verifiable by the
+compiler. fx's lifecycle engine is mature and worth reusing; its resolver is not needed.
+
+---
+
+## 5. The `.gox` format and engine choices
+
+A `.gox` file is YAML frontmatter followed by an HTML body interleaved with template blocks.
+
+```gox
+---
+script: go          # go (default) | ts (opt-in, slower)
+engine: scriggo     # scriggo (default) | quicktemplate | templ
+ssr: true           # render on the server (default true)
+wasm: counter       # optional island name (identifier)
+layout: main        # optional layout name
+platforms: [web]    # web (default) | ios | android  — behaviour arrives in Phase 4
+---
+<h1>{{ title }}</h1>
+{% for _, u := range users %}
+  <li>{{ u.Name }}</li>
+{% end %}
+```
+
+Segments: `{% … %}` is a **statement**, `{{ … }}` is an **expression**, `{# … #}` is a
+**comment**, everything else is **text**. The parser records line/column for every segment so
+diagnostics map back to the `.gox` source. Missing frontmatter fields take their defaults; unknown
+keys are errors.
+
+**Layouts** are `.gox` files too. A page with `layout: main` renders inside `layouts/main.gox`,
+which places the page with `{{ Content() }}`.
+
+| Engine | Mode | When to use |
+|---|---|---|
+| **Scriggo** (default) | Go-as-scripting-language; compiled at startup; contextual autoescaping | Default for all pages |
+| **quicktemplate** | Compile-time code generation (`qtc`); reported >20× faster than `html/template` | Hot pages where render cost dominates |
+| **templ** | Compile-time code generation (`templ generate`); type-safe components | Component libraries that want static types |
+
+quicktemplate and templ are **code generators**: `pkg/gox` transpiles the `.gox` body to
+`.qtpl` / `.templ` source, and the `ssr-build` executor runs the generator. At runtime they
+return `ErrRequiresCodegen` rather than pretending to render. A page `user-list.gox` becomes
+`UserList(p UserListProps)`; the `UserListProps` struct is written by hand in the same package
+and expressions refer to it (`{{ p.Title }}`). Scriggo-only constructs (`extends`, `macro`,
+`import`, `show`, `raw`, `using`, `for … in …`) are rejected with their position.
+
+**TypeScript mode** (`script: ts`) is opt-in only. Server-side TS runs on goja, is type-checked
+via the TS 7.1 content mapper, is documented as **slower**, and is **excluded from
+performance-sensitive pages**. TS lives in `<script lang="ts">` blocks.
+
+---
+
+## 6. SSR, islands and WASM pipeline
+
+```
+request → router → controller → view model ─┐
+                                            ▼
+            .gox (Scriggo, precompiled) → HTML stream (Transfer-Encoding: chunked)
+                                            │
+                         <garmi-island name="counter" data-state="…">
+                                            ▼
+     browser loads /_garmi/islands/counter.wasm + wasm_exec glue (per route)
+                                            ▼
+            island reads window.__INITIAL_STATE__[id] and hydrates selectively
+```
+
+- **SSR** with Scriggo; templates are compiled once at startup; responses stream in chunks.
+- **Islands** are Go packages compiled with **TinyGo** (smaller and faster to load than
+  standard Go+WASI; see the risk register for benchmark provenance).
+- **Per-route code splitting**: a page ships only the islands its frontmatter names.
+- **Selective hydration**: static HTML stays static; only island roots hydrate.
+- **State contract**: the server serializes each island's props into
+  `__INITIAL_STATE__` keyed by island instance ID; the island must accept exactly that JSON.
+- The `wasm-build` executor compiles each island and emits the JS interop glue.
+
+---
+
+## 7. TypeScript 7.1 content-mapper design
+
+Used **only** when a page declares `script: ts`.
+
+1. **Extract**: `pkg/tsmap` pulls each `<script lang="ts">` block out of a `.gox` file,
+   keeping byte, line and column offsets (`pkg/gox` already records them).
+2. **Virtualize**: each page becomes a virtual `page.gox.ts` file whose content is the
+   concatenated TS blocks, plus a position map.
+3. **Check**: a separate `tsgo` process is driven through the TypeScript 7.1 snapshot API
+   (`typescript/sync` or `typescript/async`) for incremental checking.
+4. **Map back**: diagnostics are translated from virtual positions to `.gox` line/column.
+5. **Expose**: MCP tools `typecheck_gox` and `resolve_types`.
+6. **Absent toolchain**: if `tsgo` is missing, the mapper returns `ErrTsgoNotInstalled` with
+   install guidance; users can pass `--no-typecheck`.
+
+`garmi run typecheck` covers Go (`go vet` + build), `.gox` TS blocks and standalone `.ts` files
+as one cacheable task. `garmi doctor` manages the `tsgo` version alongside TinyGo and gqlgen.
+
+---
+
+## 8. Persistence architecture
+
+### 8.1 Repository-first
+
+The **repository interface is the architectural seam**. The domain declares the interface it
+needs; an adapter implements it.
+
+```go
+// users/domain.go  (port)
+type UserRepository interface {
+    ByID(ctx context.Context, s uow.Session, id UserID) (User, error)
+    Save(ctx context.Context, s uow.Session, u User) error
+}
+// users/repo_sqlc.go  (adapter)
+```
+
+| Engine | Status | Use for |
+|---|---|---|
+| **sqlc** | **Default** | Compile-time-checked SQL, no reflection (≈31.7M ns/op at 15k rows vs GORM ≈59.3M in the cited benchmark) |
+| **Ent** | Opt-in | Relationship-heavy domains, graph traversal |
+| **GORM** | Opt-in | Rapid prototyping only — carries a documented performance tax |
+
+`garmi g repository --engine=sqlc|ent|gorm` scaffolds the interface, the implementation and the
+provider registration in the module's `ModuleDef`.
+
+### 8.2 Unit of Work
+
+`pkg/uow` provides an **explicit, session-scoped transaction object**:
+
+```go
+err := work.Do(ctx, func(ctx context.Context, s uow.Session) error {
+    u, err := users.ByID(ctx, s, id)
+    if err != nil { return err }
+    return audit.Record(ctx, s, "viewed", u.ID)
+})
+```
+
+- Commit on `nil`, rollback on error, rollback-and-re-panic on panic.
+- The `Session` is **passed as an argument** to every repository call. It is **never stored in
+  `context.Context`**. There are **no ambient or proxy transactions** — this avoids Spring's
+  `@Transactional` self-invocation and proxy-boundary pitfalls.
+- Nested `Do` on the same `UnitOfWork` is rejected (`ErrNestedUnitOfWork`): pass the existing
+  `Session` down instead, so transaction scope is always visible at the call site. (Detection
+  uses a private in-flight marker in the context. The marker carries no transaction and cannot
+  be used to reach one.)
+- `uow.Direct(db)` gives a non-transactional `Session` for single-statement work, so
+  repositories always take a `Session` either way.
+- `Session.DB()` returns a `DBTX` with sqlc's method set, so sqlc-generated `Queries` accept it.
+- `garmi g module --with-repository` scaffolds a UnitOfWork-aware service constructor.
+
+### 8.3 Hexagonal Lite
+
+- **Ports** (interfaces) live with domain types in the feature package.
+- **Adapters** (sqlc/ent/gorm repos, HTTP controllers) live in the *same* feature package, in
+  separate files.
+- **Composition root** is `cmd/<app>/main.go` (or generated wiring).
+- **No** three-layer `domain/application/infrastructure` directory tree.
+
+### 8.4 DDD-lite
+
+- **Bounded contexts** = modules. **Ubiquitous language** = domain types named in the
+  business's words. **Repositories** = one per aggregate.
+- **No** formal aggregate-root base types, **no** value-object ceremony.
+
+### 8.5 DRY, the Go way
+
+"A little copying is better than a little dependency." There is **no generic `BaseRepository[T]`**.
+Each feature declares the interface it actually needs. Duplicating a small query across two
+bounded contexts is acceptable and preferable to coupling them.
+
+### 8.6 Boundary rules (enforced by `garmi lint boundaries`)
+
+1. A module may only use symbols listed in another module's `Exports`.
+2. A feature package may not import another feature's implementation files.
+3. `pkg/platform` may not import any feature.
+
+---
+
+## 9. CLI reference
+
+| Command | Purpose | Phase |
+|---|---|---|
+| `garmi --help`, `garmi version` | Help and version | 1 |
+| `garmi new <ws> [--ai=claude,cursor,copilot,codex]` | Scaffold workspace (+ AI provisioning) | 2 (AI: 3) |
+| `garmi g app\|module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, conflict detection) | 2 |
+| `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 2–3 |
+| `garmi g mobile-app\|mobile-lib\|mobile-native\|interop-flutter` | Mobile generators | 4 |
+| `garmi g migrate --from=nestjs\|express\|nextjs` | Migration generators | 4 |
+| `garmi run <task> [project]` | build, test, serve, ssr, graphql, typecheck | 2–3 |
+| `garmi affected [--base=ref] [--explain]` | Projects affected by a change | 2 |
+| `garmi graph [--dot\|--json] [--validate]`, `graph deps`, `graph rdeps` | Project graph | 2 |
+| `garmi lint boundaries` | Module boundary analyzer | 2 |
+| `garmi cache stats\|clean\|verify` | Cache observability and defect detection | 2 |
+| `garmi list` | List projects and tasks | 2 |
+| `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, tsgo, AI tools, mobile) | 2 (mobile: 4) |
+| `garmi ai init\|sync [--check]\|add\|remove\|status\|doctor\|mcp` | AI integration lifecycle | 3 |
+| `garmi mobile init\|build\|dev\|run\|doctor` | Mobile workflow | 4 |
+
+**Plugins** are external binaries named `garmi-*` on `PATH` that speak a versioned JSON protocol
+over stdio. Go's `plugin` package is not used (it is platform-limited and needs exact toolchain
+matching).
+
+---
+
+## 10. Workspace model schemas
+
+`go.work` is the **source of truth for Go module membership**. Garmi never duplicates it.
+
+### 10.1 `garmi.yaml`
+
+```yaml
+version: 1
+discovery:            # globs that locate project.yaml files
+  - apps/*
+  - libs/*
+cache:
+  dir: .garmi/cache
+  remote: {}          # optional: { kind: s3|gcs, url: … }
+parallel: auto        # auto = runtime.NumCPU()
+globalInputs:         # hashed into every task key
+  - go.work
+  - garmi.yaml
+targetDefaults:
+  build: { executor: go-build, inputs: ["**/*.go", "go.mod", "go.sum"], outputs: ["dist/"] }
+  test:  { executor: go-test,  inputs: ["**/*.go", "go.mod", "go.sum"] }
+```
+
+### 10.2 `project.yaml` (one per project)
+
+```yaml
+name: api
+kind: app                 # app | lib
+dependencies: [shared]    # must match import analysis (garmi graph --validate)
+tasks:
+  build: { executor: go-build, options: { main: ./cmd/api } }
+  test:  { executor: go-test }
+  serve: { executor: dev-serve }
+env: [DATABASE_URL]       # env vars hashed into cache keys
+```
+
+### 10.3 `garmi-ai.yaml`
+
+```yaml
+version: 1
+targets: [claude, cursor, copilot, codex]
+packs: [garmi-core, garmi-backend, garmi-frontend, garmi-devops]
+mcp: { transport: stdio }
+rules: { agentsMd: managed-block }
+```
+
+---
+
+## 11. Dependency graph and cache design
+
+**Graph sources**: `go list -m -json all`, `go mod graph`, `go list -deps -json ./...`, and
+`package.json` workspace dependencies. Nodes are projects; edges are dependencies.
+
+- **Cycles are rejected at construction time** with an error naming the cycle.
+- `garmi graph --validate` fails on cycles **and** on edges present in import analysis but
+  absent from `project.yaml` (undeclared dependencies).
+- Output formats: DOT, JSON, ASCII. `deps` / `rdeps` show forward/reverse closure.
+
+**Scheduler**: DAG of `(project, task)` nodes, topological execution, parallelism
+`runtime.NumCPU()`. The clock and cache are injected so the scheduler is deterministic in tests.
+
+**Cache key** = SHA-256 over: sorted input file paths and contents, declared env var names and
+values, the executor command and args, and `globalInputs`. Local backend: `.garmi/cache`.
+Remote backend: an HTTP interface with S3/GCS implementations (`ErrRemoteCacheNotConfigured`
+until configured). `garmi cache verify` re-runs a sample of cached tasks with `--skip-cache`
+and compares outputs byte-for-byte to detect non-hermetic tasks.
+
+**Affected**: `git diff <base>` → changed files → owning projects → walk reverse edges →
+transitive dependents. `--explain` prints the reason chain for every selected project.
+
+---
+
+## 12. AI integration
+
+`garmi-ai.yaml` is the canonical manifest. Adapters render it into each tool's native layout:
+
+| Target | Paths written |
+|---|---|
+| Claude Code | `.claude/skills/<name>/SKILL.md`, `.claude/agents/<name>.md`, `.claude/rules/`, `CLAUDE.md` (imports `@AGENTS.md`) |
+| Cursor | `.cursor/skills/<name>/SKILL.md`, `.agents/skills/`, `.cursor/agents/<name>.md`, `.cursor/rules/*.mdc`, `AGENTS.md` |
+| Copilot | `.github/agents/*.agent.md`, `.github/skills/`, `.github/copilot-instructions.md` (also discovers `.claude/skills/`, `.agents/skills/`) |
+| Codex | `.agents/skills/<name>/SKILL.md`, `.codex/agents/<name>.toml`, `AGENTS.md` |
+
+**Skill packs**: `garmi-core` (module, controller, page, wasm, generator), `garmi-backend`
+(graphql, mvc, testing, persistence), `garmi-frontend` (ssr, islands, routing), `garmi-devops`
+(affected, cache, deploy), `garmi-mobile` (shared, capabilities, build, native);
+`garmi-ts-templates` is a separate opt-in pack.
+
+**Agents**: `garmi-backend-architect`, `garmi-frontend-builder`, `garmi-fullstack-feature`,
+`garmi-release-engineer`.
+
+**MCP server** (`garmi ai mcp`, `github.com/modelcontextprotocol/go-sdk`, stdio default, HTTP
+optional): `workspace_graph`, `affected_projects`, `task_runner` (only tasks declared in the
+project's `project.yaml`), `cache_status`, `generator_invoke`, `typecheck_gox`, `resolve_types`.
+
+**Lifecycle**: `garmi ai init`, `sync` (`--check` fails CI on drift), `add <pack>`,
+`remove <pack>`, `status`, `doctor`, `mcp`. Generated files are managed; hand edits are
+detected as drift.
+
+---
+
+## 13. Mobile strategy (Phase 4)
+
+- **Default**: Wails-style WebView. Same `main.go`, same `.gox` pages, same modules, compiled for
+  `GOOS=ios` / `GOOS=android`; assets served in-process from Go memory.
+- `pkg/mobile.Capabilities`: share, secure storage, biometrics, geolocation, haptics, camera,
+  notifications, battery, network, safe-area insets — with `ios` / `android` build-tagged
+  implementations. Unsupported calls return `ErrCapabilityNotAvailable` naming the platform.
+- `.gox` `platforms: [web, ios, android]` selects pages; mobile builds use the mobile layout
+  and ship only mobile-declared pages.
+- Opt-in: `g mobile-lib` (`gomobile bind` for SwiftUI/Compose shells), `g mobile-native`
+  (GOX, experimental, `.goxui` extension), `g interop-flutter` (Bridra/Synurang bridges).
+- `garmi doctor` validates Xcode, Android SDK + NDK r26+, JDK 11+, signing identities.
+
+---
+
+## 14. Risk register
+
+| # | Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|---|
+| R1 | TypeScript 7.1 snapshot API (`typescript/sync`/`async`) shape changes or is not yet stable | Med | Med | Mapper isolated in a separate process behind `pkg/tsmap`; TS mode opt-in; `--no-typecheck` fallback |
+| R2 | Cited benchmarks (sqlc vs GORM ns/op, quicktemplate >20×, TinyGo 1.9×/5×) don't reproduce on our workloads | Med | Low | Treat as guidance; add `tests/bench` before making performance claims in user docs |
+| R3 | gqlgen versioning: the importable module is `github.com/99designs/gqlgen` (v0.17.x line, no `/v2` path) | High | Low | Pin the latest tagged release in Phase 2 |
+| R4 | Scriggo is a smaller project than `html/template` | Low | High | `gox.Engine` interface keeps engines swappable; golden tests pin behaviour |
+| R5 | TinyGo lags Go releases and lacks parts of the stdlib | Med | Med | Islands restricted to a documented subset; `garmi doctor` checks the version pairing |
+| R6 | fx pulled in for lifecycle only; it could creep into resolution | Med | Med | `pkg/modkit` exposes only hooks, never the fx provider API; docs and review rules forbid it |
+| R7 | AI tool paths change upstream | Med | Med | Adapters isolated per target; `garmi ai doctor` validates layout |
+| R8 | Mobile WebView toolchains are heavy and platform-specific | High | Med | Phase 4 only; fail fast with actionable `doctor` output |
+| R9 | `go.mod` floor is driven by dependency minimums (currently Go 1.26) | Med | Low | Track the floor in `go.mod`; policy is "current Go minus one" |
+
+---
+
+## 15. Phased roadmap
+
+| Phase | Weeks | Scope | Exit criteria |
+|---|---|---|---|
+| 1 | 1–2 | Docs; workspace scaffold; `modkit`, `routing`, `gox`, `uow`, `observe` | `go build`, `go test ./pkg/...`, `garmi --help` |
+| 2 | 3–6 | Workspace config/discovery/graph; scheduler + cache; executors; generators; CLI; `examples/hello` | graph validate, boundary lint, build, test, cache verify on example |
+| 3 | 7–10 | AI manifest + adapters + packs; MCP server; `pkg/tsmap`; dev-serve | AI init/sync/doctor; MCP list_tools; typecheck; serve |
+| 4 | 11–12 | `pkg/mobile`; mobile + migrate generators; `garmi mobile`; doctor | doctor mobile status; mobile-app scaffold builds; migrate fixture compiles |
+
+---
+
+## 16. Lessons applied
+
+| Decision | Reference-framework evidence |
+|---|---|
+| Explicit `ModuleDef` with `Exports` | NestJS modules make encapsulation legible; Garmi keeps the shape and drops the decorators |
+| Constructor injection, no reflection resolver | Spring/Nest runtime containers defer wiring errors to boot; Google Wire showed compile-time wiring works in Go |
+| fx for lifecycle only | fx's start/stop ordering and shutdown handling are mature; its resolver duplicates what explicit wiring gives for free |
+| `//go:route` tags + generated `RegisterRoutes` | .NET attribute routing is ergonomic; generating the registration avoids reflection on the request path, like minimal APIs |
+| Explicit Unit of Work | Spring `@Transactional` proxies break on self-invocation and hide scope; explicit sessions make it visible |
+| sqlc default | Compile-time SQL checking without reflection; ORMs remain opt-in for prototyping or graph-heavy domains |
+| No `BaseRepository[T]` | Generic repositories in Java/.NET codebases accumulate leaky abstractions; Go proverb on copying vs dependency |
+| `.gox` single-file pages | Vue SFC co-location; Next.js file-system routing |
+| Islands over SPA hydration | Next.js/Astro experience: full hydration is the dominant cost of SSR frameworks |
+| `go.work` as source of truth | Nx's `project.json` duplication of package-manager data drifts; Garmi reads Go's own file |
+| Content-addressed cache + `cache verify` | Nx/Bazel caches are only as good as task hermeticity; verification makes defects visible |
+| External `garmi-*` plugin binaries | kubectl/git plugin model; Go's `plugin` package is fragile across builds |
+| One AI manifest, many adapters | Each AI tool has its own file layout; generating from one source prevents drift |

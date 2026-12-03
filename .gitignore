@@ -1,0 +1,22 @@
+# Garmi
+.garmi/
+bin/
+dist/
+*.wasm
+
+# Go
+*.test
+*.out
+coverage.*
+
+# Node / TS tooling
+node_modules/
+
+# Env and secrets
+.env
+.env.*
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

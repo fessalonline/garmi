@@ -1,0 +1,8 @@
+---
+engine: templ
+---
+<section>
+{% if p.User.Admin %}<b>{{ p.User.Name }}</b>{% else %}{{ p.User.Name }}{% end %}
+{% for _, t := range p.Tags %}<span>{{ t }}</span>{% end %}
+{% switch p.Theme %}{% case "dark" %}<i>dark</i>{% default %}<i>light</i>{% end %}
+</section>

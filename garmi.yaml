@@ -1,0 +1,39 @@
+# Garmi workspace configuration. Go module membership lives in go.work (source of truth).
+version: 1
+
+# Globs that locate project.yaml files.
+discovery:
+  - apps/*
+  - libs/*
+  - examples/*/apps/*
+  - examples/*/libs/*
+
+cache:
+  dir: .garmi/cache
+  # remote:
+  #   kind: s3        # s3 | gcs
+  #   url: https://cache.example.com/garmi
+
+# auto = runtime.NumCPU()
+parallel: auto
+
+# Files hashed into every task's cache key.
+globalInputs:
+  - go.work
+  - garmi.yaml
+
+targetDefaults:
+  build:
+    executor: go-build
+    inputs: ["**/*.go", "go.mod", "go.sum"]
+    outputs: ["dist/"]
+  test:
+    executor: go-test
+    inputs: ["**/*.go", "go.mod", "go.sum", "**/testdata/**"]
+  ssr:
+    executor: ssr-build
+    inputs: ["**/*.gox"]
+    outputs: ["dist/ssr/"]
+  typecheck:
+    executor: typecheck
+    inputs: ["**/*.go", "**/*.gox", "**/*.ts"]

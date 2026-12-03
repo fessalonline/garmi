@@ -1,0 +1,3 @@
+<p>Hello, {{ title }}!</p>
+{% n := len(users) %}
+<p>{{ n }} users</p>

@@ -1,0 +1,27 @@
+# Canonical AI integration manifest. Rendered into each tool's layout by `garmi ai sync` (Phase 3).
+version: 1
+
+targets: [claude, cursor, copilot, codex]
+
+packs:
+  - garmi-core
+  - garmi-backend
+  - garmi-frontend
+  - garmi-devops
+  # - garmi-mobile         # Phase 4
+  # - garmi-ts-templates   # opt-in, only with script: ts pages
+
+agents:
+  - garmi-backend-architect
+  - garmi-frontend-builder
+  - garmi-fullstack-feature
+  - garmi-release-engineer
+
+mcp:
+  transport: stdio        # stdio | http
+  # http: { addr: "127.0.0.1:7777" }
+
+rules:
+  agentsMd: managed-block # write a managed block into AGENTS.md
+  sources:
+    - AGENTS.md
