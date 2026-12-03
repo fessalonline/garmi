@@ -120,7 +120,9 @@ g wire. DO NOT EDIT.` and are regenerated in place; hand-written files are never
   external a constructor needs is non-nil (for example `Externals.Work` when no database is
   configured) and names the constructors that need it. In web apps it also emits
   `ViewSets() []mvc.ViewSet`, collected from every feature's exported `var Views` (§6.1).
-- `<feature>/routes_gen.go`: `Register<Controller>Routes(r, c)` from the `//go:route` tags.
+- `<feature>/routes_gen.go`: `Register<Controller>Routes(r, c)` from the `//go:route` tags. A
+  controller whose routes use middleware takes one more typed parameter per middleware, and
+  each such route is registered on `r.Group("", m.Wrap, ...)` (see "Middleware" below).
 - `<app>/api/openapi.json`: an OpenAPI 3.1 skeleton of the routes.
 
 Values the app supplies itself (a `*sql.DB`, `uow.UnitOfWork`, a logger) are fields of a
@@ -128,6 +130,21 @@ hand-written `type Externals struct` in `cmd/<app>/main.go`. A constructor param
 against, in order: the module's own providers, the `Exports` of modules in its `Imports`, then
 `Externals` fields, by exact type (`*T` and `T` are different). If a parameter cannot be
 resolved, generation fails with the module, the constructor and the missing type.
+
+**Middleware** ([ADR 0006](docs/adr/0006-middleware-config-and-adapter-generators.md)) is a
+provider whose type has a `Wrap(http.Handler) http.Handler` method, so each middleware has its
+own provider identity and `m.Wrap` is a `routing.Middleware`. It is attached in one of two
+ways:
+
+- App-wide: the composition root calls `router.Use(container.AuthGuard.Wrap)`.
+- One controller or one route: a `//go:use Guard auth.RateLimit` comment on the controller type
+  (every route) or on a `//go:route` method. Entries name a provider type, unqualified for the
+  controller's own module or package-qualified for another module (the file need not import
+  that package). `garmi g wire` resolves each entry like a constructor parameter: the module's
+  own providers, the `Exports` of its `Imports`, then `Externals`. An entry it cannot resolve,
+  or a project type without `Wrap`, is a generation error naming the file and line. When an
+  entry resolves to an external, `Container` keeps `Externals` in an unexported `ext` field.
+  The order is app-wide, then controller, then method, each as written.
 
 Rationale: reflection-based containers (Nest, Spring, `dig` used as a resolver) move wiring
 errors to startup, hide the dependency graph from tooling, and cost latency on boot. Explicit
@@ -390,6 +407,10 @@ bounded contexts is acceptable and preferable to coupling them.
 2. A feature package may not import another feature's implementation files.
 3. `pkg/platform` may not import any feature.
 4. A feature that uses another module must list it in `ModuleDef.Imports`.
+
+`//go:use` entries are checked by `garmi g wire`, not by the linter: an entry that names another
+module's middleware resolves only if that module is in `Imports` and the middleware is in its
+`Exports`.
 
 The linter is a real analyzer (`internal/lint`). It parses every package with `go/parser`
 and treats any package with a package-level `modkit.ModuleDef` literal as a feature. A

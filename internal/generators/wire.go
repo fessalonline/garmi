@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,7 +61,23 @@ type wireFeature struct {
 	Controls   []*ctor
 	Exports    map[string]bool // exported result type keys
 	Routes     []routing.RouteSpec
-	HasViews   bool // declares `var Views = mvc.ViewSet{...}`
+	HasViews   bool                 // declares `var Views = mvc.ViewSet{...}`
+	Files      map[string]*ast.File // by base name, to resolve //go:use entries
+}
+
+// useParam is one middleware parameter of a generated Register…Routes
+// function: a distinct //go:use type of one controller.
+type useParam struct {
+	Type  typeRef
+	Param string // parameter name in routes_gen.go
+	Expr  string // argument in wire_gen.go: c.<Field> or c.ext.<Name>
+}
+
+// controllerUses holds, for one controller, its middleware parameters and,
+// per route method, the parameters that wrap it in order.
+type controllerUses struct {
+	Params []useParam
+	Routes map[string][]string // method -> parameter names
 }
 
 // mvcImport is the package of mvc.ViewSet and mvc.Views.
@@ -71,6 +88,7 @@ type parsedPkg struct {
 	dir        string
 	name       string
 	files      []*ast.File
+	fileByName map[string]*ast.File // by base name
 }
 
 func genWire(ctx *Context, o Options) (*Plan, error) {
@@ -121,6 +139,7 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 	exportsOf := map[string]map[string]string{} // feature -> type key -> var
 	usedVars := map[string]bool{"c": true, "ext": true, "err": true, "r": true}
 	var steps []*ctor
+	finalVisible := map[*wireFeature]map[string]string{}
 	for _, f := range order {
 		visible := map[string]string{}
 		for k, v := range extByKey {
@@ -170,6 +189,7 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 			}
 			pending = rest
 		}
+		finalVisible[f] = visible
 		exportsOf[f.ImportPath] = map[string]string{}
 		for _, c := range f.Providers {
 			if f.Exports[c.Result.key()] {
@@ -178,8 +198,13 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 		}
 	}
 
+	uses, usesExt, err := resolveUses(ctx.Root, pkgs, feats, finalVisible, steps)
+	if err != nil {
+		return nil, err
+	}
+
 	p := &Plan{}
-	src, err := renderWire(proj, feats, steps, externals)
+	src, err := renderWire(proj, feats, steps, externals, uses, usesExt)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +215,7 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 		if len(f.Routes) == 0 {
 			continue
 		}
-		rsrc, err := renderRoutes(f)
+		rsrc, err := renderRoutes(f, uses[f])
 		if err != nil {
 			return nil, err
 		}
@@ -258,10 +283,11 @@ func parseProject(root string, proj *workspace.Project) (map[string]*parsedPkg, 
 		pk := pkgs[ip]
 		if pk == nil {
 			wrel, _ := filepath.Rel(root, dir)
-			pk = &parsedPkg{importPath: ip, dir: filepath.ToSlash(wrel), name: f.Name.Name}
+			pk = &parsedPkg{importPath: ip, dir: filepath.ToSlash(wrel), name: f.Name.Name, fileByName: map[string]*ast.File{}}
 			pkgs[ip] = pk
 		}
 		pk.files = append(pk.files, f)
+		pk.fileByName[filepath.Base(p)] = f
 		return nil
 	})
 	return pkgs, err
@@ -373,7 +399,7 @@ func parseFeature(root string, pk *parsedPkg) (*wireFeature, error) {
 			}
 		}
 	}
-	feat := &wireFeature{ImportPath: pk.importPath, Dir: pk.dir, Pkg: pk.name, Exports: map[string]bool{}}
+	feat := &wireFeature{ImportPath: pk.importPath, Dir: pk.dir, Pkg: pk.name, Exports: map[string]bool{}, Files: pk.fileByName}
 	mkCtor := func(ident string, isCtl bool) (*ctor, error) {
 		fd, ok := funcs[ident]
 		if !ok {
@@ -586,7 +612,7 @@ func (s *importSet) typ(t typeRef) string {
 	return n
 }
 
-func renderWire(proj *workspace.Project, feats []*wireFeature, steps []*ctor, ext []externalField) ([]byte, error) {
+func renderWire(proj *workspace.Project, feats []*wireFeature, steps []*ctor, ext []externalField, uses map[*wireFeature]map[string]*controllerUses, usesExt bool) ([]byte, error) {
 	imps := newImports()
 	var body bytes.Buffer
 	needFmt := false
@@ -688,13 +714,22 @@ func renderWire(proj *workspace.Project, feats []*wireFeature, steps []*ctor, ex
 	for _, c := range steps {
 		fmt.Fprintf(&fields, "\t%s %s\n", c.Field, imps.typ(c.Result))
 	}
+	if usesExt {
+		fields.WriteString("\n\t// ext is kept for the //go:use middleware that RegisterRoutes takes from Externals.\n\text Externals\n")
+	}
 
 	var routes bytes.Buffer
 	for _, f := range feats {
 		for _, recv := range routeReceivers(f) {
 			for _, c := range f.Controls {
 				if c.Result.Name == recv && c.Result.Path == f.ImportPath {
-					fmt.Fprintf(&routes, "\tif err := %s.Register%sRoutes(r, c.%s); err != nil {\n\t\treturn err\n\t}\n", imps.alias(f.ImportPath), recv, c.Field)
+					args := "c." + c.Field
+					if cu := uses[f][recv]; cu != nil {
+						for _, prm := range cu.Params {
+							args += ", " + prm.Expr
+						}
+					}
+					fmt.Fprintf(&routes, "\tif err := %s.Register%sRoutes(r, %s); err != nil {\n\t\treturn err\n\t}\n", imps.alias(f.ImportPath), recv, args)
 				}
 			}
 		}
@@ -736,6 +771,9 @@ func renderWire(proj *workspace.Project, feats []*wireFeature, steps []*ctor, ex
 	out.WriteString("func Build(ext Externals) (*Container, error) {\n")
 	out.Write(checks.Bytes())
 	out.WriteString("\tc := &Container{}\n")
+	if usesExt {
+		out.WriteString("\tc.ext = ext\n")
+	}
 	out.Write(body.Bytes())
 	out.WriteString("\treturn c, nil\n}\n\n")
 	out.WriteString("// RegisterRoutes registers the //go:route methods of every controller.\nfunc (c *Container) RegisterRoutes(r *routing.Router) error {\n")
@@ -763,20 +801,239 @@ func routeReceivers(f *wireFeature) []string {
 	return sortedUnique(out)
 }
 
-func renderRoutes(f *wireFeature) ([]byte, error) {
-	var b bytes.Buffer
-	fmt.Fprintf(&b, "// Code generated by garmi g wire from //go:route tags. DO NOT EDIT.\n\npackage %s\n\nimport \"github.com/fessalonline/garmi/pkg/routing\"\n", f.Pkg)
+func renderRoutes(f *wireFeature, uses map[string]*controllerUses) ([]byte, error) {
+	imps := &importSet{byPath: map[string]string{}, used: map[string]bool{f.Pkg: true, "routing": true}}
+	var body bytes.Buffer
 	for _, recv := range routeReceivers(f) {
-		fmt.Fprintf(&b, "\n// Register%sRoutes registers the //go:route methods of %s.\nfunc Register%sRoutes(r *routing.Router, c *%s) error {\n", recv, recv, recv, recv)
+		cu := uses[recv]
+		params := ""
+		if cu != nil {
+			for _, prm := range cu.Params {
+				t := prm.Type
+				typ := t.Name
+				if t.Path != f.ImportPath && t.Path != "" {
+					typ = imps.alias(t.Path) + "." + t.Name
+				}
+				if t.Ptr {
+					typ = "*" + typ
+				}
+				params += ", " + prm.Param + " " + typ
+			}
+		}
+		fmt.Fprintf(&body, "\n// Register%sRoutes registers the //go:route methods of %s.\nfunc Register%sRoutes(r *routing.Router, c *%s%s) error {\n", recv, recv, recv, recv, params)
 		for _, rt := range f.Routes {
 			if rt.Receiver != recv {
 				continue
 			}
-			fmt.Fprintf(&b, "\tif err := r.HandleFunc(%q, %q, c.%s); err != nil {\n\t\treturn err\n\t}\n", rt.HTTPMethod, rt.Path, rt.Method)
+			router := "r"
+			if cu != nil && len(cu.Routes[rt.Method]) > 0 {
+				var wraps []string
+				for _, p := range cu.Routes[rt.Method] {
+					wraps = append(wraps, p+".Wrap")
+				}
+				router = fmt.Sprintf("r.Group(\"\", %s)", strings.Join(wraps, ", "))
+			}
+			fmt.Fprintf(&body, "\tif err := %s.HandleFunc(%q, %q, c.%s); err != nil {\n\t\treturn err\n\t}\n", router, rt.HTTPMethod, rt.Path, rt.Method)
 		}
-		b.WriteString("\treturn nil\n}\n")
+		body.WriteString("\treturn nil\n}\n")
 	}
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "// Code generated by garmi g wire from //go:route tags. DO NOT EDIT.\n\npackage %s\n\n", f.Pkg)
+	if len(imps.byPath) == 0 {
+		b.WriteString("import \"github.com/fessalonline/garmi/pkg/routing\"\n")
+	} else {
+		b.WriteString("import (\n\t\"github.com/fessalonline/garmi/pkg/routing\"\n")
+		for _, p := range sortedKeys(imps.byPath) {
+			if a := imps.byPath[p]; a == path.Base(p) {
+				fmt.Fprintf(&b, "\t%q\n", p)
+			} else {
+				fmt.Fprintf(&b, "\t%s %q\n", a, p)
+			}
+		}
+		b.WriteString(")\n")
+	}
+	b.Write(body.Bytes())
 	return format.Source(b.Bytes())
+}
+
+// resolveUses resolves every //go:use entry of every controller against what
+// its module can see (own providers, exports of imported modules,
+// Externals), like a constructor parameter. It returns, per feature and
+// controller, the middleware parameters of the generated Register…Routes,
+// and whether any entry resolved to an external.
+func resolveUses(root string, pkgs map[string]*parsedPkg, feats []*wireFeature, visible map[*wireFeature]map[string]string, steps []*ctor) (map[*wireFeature]map[string]*controllerUses, bool, error) {
+	exprOf := map[string]string{} // wire_gen variable -> expression inside a Container method
+	for _, c := range steps {
+		exprOf[c.Var] = "c." + c.Field
+	}
+	wraps := wrapMethods(pkgs)
+	out := map[*wireFeature]map[string]*controllerUses{}
+	usesExt := false
+	var errs []string
+	for _, f := range feats {
+		for _, rt := range f.Routes {
+			for _, u := range rt.Use {
+				pos := u.Pos.String()
+				if rel, err := filepath.Rel(root, u.Pos.Filename); err == nil {
+					pos = fmt.Sprintf("%s:%d:%d", filepath.ToSlash(rel), u.Pos.Line, u.Pos.Column)
+				}
+				t := typeRef{Path: f.ImportPath, Name: u.Name}
+				if pkg, name, ok := strings.Cut(u.Name, "."); ok {
+					var err error
+					if t, err = qualifiedUse(pkg, name, f, visible[f], pkgs); err != nil {
+						errs = append(errs, fmt.Sprintf("%s: //go:use %s: %v", pos, u.Name, err))
+						continue
+					}
+				}
+				var expr string
+				for _, ptr := range []bool{true, false} {
+					t.Ptr = ptr
+					if v, ok := visible[f][t.key()]; ok {
+						if strings.HasPrefix(v, "ext.") {
+							expr, usesExt = "c."+v, true
+						} else {
+							expr = exprOf[v]
+						}
+						break
+					}
+				}
+				if expr == "" {
+					t.Ptr = true
+					errs = append(errs, fmt.Sprintf("%s: //go:use %s: no provider of %s or %s is visible in module %q (its own providers, the Exports of the modules it imports, or Externals)",
+						pos, u.Name, t.key(), strings.TrimPrefix(t.key(), "*"), f.ModName))
+					continue
+				}
+				if has, declared := wraps[typeRef{Path: t.Path, Name: t.Name}.key()]; declared && !has {
+					errs = append(errs, fmt.Sprintf("%s: //go:use %s: %s has no Wrap(http.Handler) http.Handler method", pos, u.Name, u.Name))
+					continue
+				}
+				if out[f] == nil {
+					out[f] = map[string]*controllerUses{}
+				}
+				cu := out[f][rt.Receiver]
+				if cu == nil {
+					cu = &controllerUses{Routes: map[string][]string{}}
+					out[f][rt.Receiver] = cu
+				}
+				param := ""
+				for _, prm := range cu.Params {
+					if prm.Type == t {
+						param = prm.Param
+					}
+				}
+				if param == "" {
+					used := map[string]bool{"r": true, "c": true, "err": true, f.Pkg: true, "routing": true}
+					for _, prm := range cu.Params {
+						used[prm.Param] = true
+					}
+					base := Camel(t.Name)
+					if t.Path != f.ImportPath {
+						base = Camel(path.Base(t.Path)) + Pascal(t.Name)
+					}
+					param = uniqueVar(base, used)
+					cu.Params = append(cu.Params, useParam{Type: t, Param: param, Expr: expr})
+				}
+				cu.Routes[rt.Method] = append(cu.Routes[rt.Method], param)
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return nil, false, fmt.Errorf("g wire: cannot resolve //go:use middleware:\n  %s", strings.Join(errs, "\n  "))
+	}
+	return out, usesExt, nil
+}
+
+// qualifiedUse resolves "pkg.Name" in a //go:use entry. The directive's file
+// need not import pkg (that would be an unused import): pkg is matched
+// against the package names of the types the module can see. An import in
+// the file, when there is one, settles ambiguity.
+func qualifiedUse(pkg, name string, f *wireFeature, visible map[string]string, pkgs map[string]*parsedPkg) (typeRef, error) {
+	pkgName := func(p string) string {
+		if pk := pkgs[p]; pk != nil {
+			return pk.name
+		}
+		return PkgName(path.Base(p))
+	}
+	var paths []string
+	for key := range visible {
+		k := strings.TrimPrefix(key, "*")
+		i := strings.LastIndex(k, ".")
+		if i < 0 || k[i+1:] != name {
+			continue
+		}
+		if p := k[:i]; pkgName(p) == pkg && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	switch len(paths) {
+	case 1:
+		return typeRef{Path: paths[0], Name: name}, nil
+	case 0:
+		return typeRef{}, fmt.Errorf("no type %s.%s is visible in module %q (its own providers, the Exports of the modules it imports, or Externals)", pkg, name, f.ModName)
+	}
+	for _, file := range f.Files {
+		if t, err := typeOf(&ast.SelectorExpr{X: ast.NewIdent(pkg), Sel: ast.NewIdent(name)}, file, f.ImportPath); err == nil && slices.Contains(paths, t.Path) {
+			return t, nil
+		}
+	}
+	sort.Strings(paths)
+	return typeRef{}, fmt.Errorf("%s.%s is ambiguous (%s)", pkg, name, strings.Join(paths, ", "))
+}
+
+// wrapMethods reports, for every named type declared in the project (key
+// path.Name), whether it has a Wrap method: a method on the type or its
+// pointer, or a method of an interface type.
+func wrapMethods(pkgs map[string]*parsedPkg) map[string]bool {
+	out := map[string]bool{}
+	for _, pk := range pkgs {
+		for _, f := range pk.files {
+			for _, decl := range f.Decls {
+				switch d := decl.(type) {
+				case *ast.GenDecl:
+					for _, sp := range d.Specs {
+						ts, ok := sp.(*ast.TypeSpec)
+						if !ok {
+							continue
+						}
+						key := typeRef{Path: pk.importPath, Name: ts.Name.Name}.key()
+						if _, seen := out[key]; !seen {
+							out[key] = false
+						}
+						if it, ok := ts.Type.(*ast.InterfaceType); ok {
+							for _, m := range it.Methods.List {
+								for _, n := range m.Names {
+									if n.Name == "Wrap" {
+										out[key] = true
+									}
+								}
+							}
+						}
+					}
+				case *ast.FuncDecl:
+					if d.Recv != nil && len(d.Recv.List) > 0 && d.Name.Name == "Wrap" {
+						if recv := receiverTypeName(d.Recv.List[0].Type); recv != "" {
+							out[typeRef{Path: pk.importPath, Name: recv}.key()] = true
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func receiverTypeName(e ast.Expr) string {
+	switch t := e.(type) {
+	case *ast.StarExpr:
+		return receiverTypeName(t.X)
+	case *ast.Ident:
+		return t.Name
+	case *ast.IndexExpr:
+		return receiverTypeName(t.X)
+	case *ast.IndexListExpr:
+		return receiverTypeName(t.X)
+	}
+	return ""
 }
 
 type routeEntry struct {

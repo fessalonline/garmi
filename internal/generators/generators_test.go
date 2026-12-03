@@ -121,9 +121,16 @@ func TestApplyDryRunConflictsAndForce(t *testing.T) {
 // newWorkspace creates an empty workspace through the workspace generator.
 func newWorkspace(t *testing.T) (string, func() *Context) {
 	t.Helper()
+	return newWorkspaceAt(t, "")
+}
+
+// newWorkspaceAt creates an empty workspace; a non-empty garmiPath makes
+// go.work use that Garmi checkout, so generated code can be built.
+func newWorkspaceAt(t *testing.T, garmiPath string) (string, func() *Context) {
+	t.Helper()
 	root := filepath.Join(t.TempDir(), "demo")
 	gen, _ := Lookup("workspace")
-	plan, err := gen.Run(&Context{Root: root}, Options{Name: "demo"})
+	plan, err := gen.Run(&Context{Root: root}, Options{Name: "demo", GarmiPath: garmiPath})
 	require.NoError(t, err)
 	_, err = Apply(root, plan, false, false)
 	require.NoError(t, err)
