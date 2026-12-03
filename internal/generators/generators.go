@@ -144,7 +144,30 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 		return nil, fmt.Errorf("reading go.work: %w", err)
 	}
 	p.update(workspace.GoWorkFile, AddGoWorkUse(work, rel))
+	if !usesGarmiCheckout(ctx) {
+		p.Notes = append(p.Notes, fmt.Sprintf("%s imports %s: run `cd %s && go get %s@latest` before building, or use a workspace created with --garmi-path", rel, GarmiModule, rel, GarmiModule))
+	}
 	return p, nil
+}
+
+// usesGarmiCheckout reports whether go.work uses a local checkout of the
+// Garmi module (garmi new --garmi-path), which then provides its packages.
+func usesGarmiCheckout(ctx *Context) bool {
+	if ctx.Workspace == nil {
+		return false
+	}
+	for _, use := range ctx.Workspace.GoWorkUse {
+		mod, err := readFile(ctx.Root, path.Join(use, "go.mod"))
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(mod), "\n") {
+			if f := strings.Fields(line); len(f) == 2 && f[0] == "module" && strings.Trim(f[1], `"`) == GarmiModule {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // --- module ------------------------------------------------------------------

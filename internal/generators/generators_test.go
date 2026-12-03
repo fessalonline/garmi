@@ -154,6 +154,21 @@ func paths(p *Plan) []string {
 	return out
 }
 
+func TestAppNotesMissingGarmiRequirement(t *testing.T) {
+	_, ctx := newWorkspace(t)
+	p := run(t, ctx, "app", Options{Name: "api"})
+	assert.Contains(t, strings.Join(p.Notes, "\n"), "cd apps/api && go get "+GarmiModule+"@latest")
+
+	// A workspace whose go.work uses a Garmi checkout needs no go get.
+	root, ctx := newWorkspace(t)
+	garmi := filepath.Join(filepath.Dir(root), "garmi")
+	require.NoError(t, os.MkdirAll(garmi, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(garmi, "go.mod"), []byte("module "+GarmiModule+"\n\ngo 1.26\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "go.work"), []byte("go 1.26\n\nuse ../garmi\n"), 0o644))
+	p = run(t, ctx, "app", Options{Name: "api"})
+	assert.NotContains(t, strings.Join(p.Notes, "\n"), "go get "+GarmiModule)
+}
+
 func TestGeneratorsEndToEndPlans(t *testing.T) {
 	root, ctx := newWorkspace(t)
 	run(t, ctx, "app", Options{Name: "api"})
