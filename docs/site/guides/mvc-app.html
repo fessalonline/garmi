@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build an MVC web application · Garmi docs</title>
+<meta name="description" content="Step-by-step guide: install Garmi, create a web app, generate an MVC resource with a model, typed .gox views and a controller, connect PostgreSQL, customize it, test and build for production.">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="../../../README.md">gar<span>mi</span></a>
+  <nav aria-label="Guides">
+    <a href="api-and-web.html">API + web app</a>
+    <a href="mvc-app.html" aria-current="page">MVC app</a>
+    <a href="../../quickstart.md">Quick start</a>
+    <a href="../../../README.md#cli-reference">CLI reference</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="toc" aria-label="On this page">
+  <h2>On this page</h2>
+  <ol>
+    <li><a href="#overview">What you will build</a></li>
+    <li><a href="#prerequisites">Prerequisites</a></li>
+    <li><a href="#install">Install the CLI</a></li>
+    <li><a href="#create">Create the workspace and app</a></li>
+    <li><a href="#tour">Tour of a web app</a></li>
+    <li><a href="#resource">Generate a resource</a></li>
+    <li><a href="#model">The model</a></li>
+    <li><a href="#views">The views</a></li>
+    <li><a href="#controller">The controller</a></li>
+    <li><a href="#wiring">The wiring</a></li>
+    <li><a href="#database">Connect PostgreSQL</a></li>
+    <li><a href="#serve">Serve and try it</a></li>
+    <li><a href="#customize">Customize</a></li>
+    <li><a href="#check">Test and check</a></li>
+    <li><a href="#build">Build for production</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</aside>
+
+<main>
+<p class="eyebrow">Guide</p>
+<h1>Build an MVC web application</h1>
+<p class="lede">Build a server-rendered web application in one Garmi app: a model backed by
+PostgreSQL, typed <code>.gox</code> views, and a controller with HTML forms. You go from installing
+the CLI to a single production binary.</p>
+<ul class="meta">
+  <li><strong>Time:</strong> about 20 minutes</li>
+  <li><strong>Template:</strong> <code>--kind=web</code> with <code>garmi g resource</code></li>
+  <li><strong>Level:</strong> knows Go basics</li>
+</ul>
+
+<section id="overview">
+<h2 class="step">What you will build</h2>
+<p>A <em>products</em> catalogue with pages to list, show, create, edit and delete products. The
+feature follows the Model–View–Controller pattern, with each part in a known place:</p>
+<div class="mvc">
+  <div><strong>Model</strong><p><code>products/domain.go</code>, <code>service.go</code> and a sqlc repository. Business rules and transactions; no HTTP.</p></div>
+  <div><strong>View</strong><p><code>views/products/*.gox</code>. HTML templates whose variables are declared with Go types and checked at startup.</p></div>
+  <div><strong>Controller</strong><p><code>products/products_controller.go</code>. Routes declared with <code>//go:route</code>; reads forms, calls the model, renders a view.</p></div>
+</div>
+<div class="diagram" role="img" aria-label="Browser sends a request to the controller, which calls the service and repository, which query PostgreSQL; the controller renders a view back to the browser">
+  <div class="node"><strong>Browser</strong><small>GET / POST</small></div>
+  <div class="arrow">request</div>
+  <div class="node accent"><strong>Controller</strong><small>//go:route</small></div>
+  <div class="arrow">calls</div>
+  <div class="node accent"><strong>Service</strong><small>unit of work</small></div>
+  <div class="arrow">session</div>
+  <div class="node"><strong>Repository</strong><small>sqlc → PostgreSQL</small></div>
+</div>
+<p>The controller then renders a view, inside the app's layout, and sends the HTML back to the
+browser. Everything compiles into one binary with the templates embedded.</p>
+<div class="callout"><strong>MVC or API + web?</strong>
+<p>Use this guide when one app owns both the pages and the data. If other clients (mobile apps,
+partners) need the data as JSON, or a separate team owns it, see
+<a href="api-and-web.html">Build a web app backed by a JSON API</a>.</p></div>
+</section>
+
+<section id="prerequisites">
+<h2 class="step">Prerequisites</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Tool</th><th>Why</th><th>Check</th></tr></thead>
+  <tbody>
+    <tr><td>Go 1.26 or newer</td><td>Builds the CLI and your app</td><td><code>go version</code></td></tr>
+    <tr><td>git</td><td>Fetches modules</td><td><code>git --version</code></td></tr>
+    <tr><td>PostgreSQL</td><td>The app's database. This guide runs it in Docker</td><td><code>docker --version</code></td></tr>
+  </tbody>
+</table></div>
+<p>The first <code>garmi run serve</code> downloads the pinned Air live-reloader once, so you need
+network access for that step.</p>
+</section>
+
+<section id="install">
+<h2 class="step">Install the CLI</h2>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>go install github.com/fessalonline/garmi/cmd/garmi@latest</code></pre></div>
+<p>The binary goes to <code>$(go env GOBIN)</code>, or <code>$(go env GOPATH)/bin</code> (usually
+<code>~/go/bin</code>) when <code>GOBIN</code> is unset. Put that directory on your <code>PATH</code>:</p>
+<div class="code"><div class="code-label">shell · ~/.bashrc or ~/.zshrc</div>
+<pre><code>export PATH="$PATH:$(go env GOPATH)/bin"</code></pre></div>
+<p>Open a new terminal and check:</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi version
+garmi doctor</code></pre></div>
+<div class="callout warn"><strong>“garmi: command not found”</strong>
+<p>The install worked but your shell cannot see it. If <code>ls "$(go env GOPATH)/bin"</code> lists
+<code>garmi</code>, fix your <code>PATH</code> as above and open a new terminal.</p></div>
+</section>
+
+<section id="create">
+<h2 class="step">Create the workspace and app</h2>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi new store
+cd store
+garmi g app web --kind=web
+(cd apps/web &amp;&amp; go get github.com/fessalonline/garmi@latest)</code></pre></div>
+<p>The <code>go get</code> adds the Garmi framework to the app's <code>go.mod</code>. If you work
+from a Garmi checkout, use <code>garmi new store --garmi-path ../garmi</code> instead and skip it.</p>
+<p>The app already runs. It needs no database until a feature uses one:</p>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi run serve web</code></pre></div>
+<p>Open <a href="http://localhost:8080">http://localhost:8080</a> to see the index page, then stop
+the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+</section>
+
+<section id="tour">
+<h2 class="step">Tour of a web app</h2>
+<pre class="tree"><code>apps/web/
+├── go.mod
+├── project.yaml        <span class="c"># tasks: build, test, typecheck, ssr, serve</span>
+├── site.go             <span class="c"># embeds the templates; page globals and per-request data</span>
+├── site_test.go
+├── layouts/
+│   └── main.gox        <span class="c"># wraps every page and view by default</span>
+├── pages/
+│   └── index.gox       <span class="c"># file-routed: /</span>
+├── views/              <span class="c"># rendered by controllers</span>
+└── cmd/web/
+    ├── main.go         <span class="c"># composition root: config, views, DB, router, server</span>
+    ├── config.go       <span class="c"># ADDR, GARMI_LOG_LEVEL, GARMI_DB_DRIVER, DATABASE_URL</span>
+    └── wire_gen.go     <span class="c"># generated: Build(), RegisterRoutes(), ViewSets()</span></code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>Folder</th><th>Routed by</th><th>Use for</th></tr></thead>
+  <tbody>
+    <tr><td><code>pages/</code></td><td>File path: <code>pages/about.gox</code> → <code>/about</code>, <code>pages/team/index.gox</code> → <code>/team</code></td><td>Mostly static pages that need only global data</td></tr>
+    <tr><td><code>views/</code></td><td>A controller calls <code>views.Render(…, "products/index", …)</code></td><td>Pages driven by your data and forms</td></tr>
+    <tr><td><code>layouts/</code></td><td>—</td><td>The HTML shell. <code>{{ Content() }}</code> marks where the page or view goes</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">apps/web/layouts/main.gox</div>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;title&gt;{{ title }}&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;main&gt;{{ Content() }}&lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre></div>
+<p>Templates use <code>{{ expression }}</code> for output, HTML-escaped, and
+<code>{% statement %}</code> for <code>if</code>, <code>for</code> and other Go-like statements.
+The variables every template may use are declared in <code>site.go</code>:</p>
+<div class="code"><div class="code-label">apps/web/site.go (excerpt)</div>
+<pre><code><span class="c">// Globals declares the variables every page may use; values come from Data.</span>
+var Globals = map[string]any{
+	"title": (*string)(nil),
+	"path":  (*string)(nil),
+}
+
+<span class="c">// Data supplies page variables for a request.</span>
+func Data(r *http.Request, p *mvc.Page) (map[string]any, error) {
+	return map[string]any{"title": "Web", "path": r.URL.Path}, nil
+}</code></pre></div>
+<p>In development (<code>garmi run serve</code>) templates are read from disk, so edits show up
+without a rebuild. In a production build they are embedded in the binary.</p>
+</section>
+
+<section id="resource">
+<h2 class="step">Generate a resource</h2>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi g resource products -p web --dry-run    <span class="c"># preview</span>
+garmi g resource products -p web</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">CREATE apps/web/migrations/20261203190307_create_products.down.sql
+CREATE apps/web/migrations/20261203190307_create_products.up.sql
+CREATE apps/web/products/domain.go
+CREATE apps/web/products/products_controller.go
+CREATE apps/web/products/products_controller_test.go
+CREATE apps/web/products/repository_sqlc.go
+CREATE apps/web/products/service.go
+CREATE apps/web/products/service_test.go
+CREATE apps/web/products/sql/queries.sql
+CREATE apps/web/products/sql/schema.sql
+CREATE apps/web/products/sqlc.yaml
+CREATE apps/web/products/sqlcdb/db.go
+CREATE apps/web/products/sqlcdb/models.go
+CREATE apps/web/products/sqlcdb/queries.sql.go
+CREATE apps/web/products/views.go
+CREATE apps/web/views/products/form.gox
+CREATE apps/web/views/products/index.gox
+CREATE apps/web/views/products/show.gox
+CREATE apps/web/products/module_gen.go
+CREATE apps/web/products/new_gen.go
+CREATE apps/web/products/routes_gen.go
+CREATE apps/web/api/openapi.json
+UPDATE apps/web/cmd/web/wire_gen.go
+note: apply apps/web/migrations/*_create_products.up.sql to your database, then start web with GARMI_DB_DRIVER and DATABASE_URL set (and the driver imported in cmd/web/drivers.go)
+note: wired 3 constructor(s) across 1 module(s) and 7 route(s)</pre></div>
+<p>Your migration timestamp will differ. The <code>note:</code> about the database is handled in
+<a href="#database">step 11</a>. The resource is a <em>feature module</em>: one Go package,
+<code>products</code>, that holds the model and the controller, with its templates in
+<code>views/products/</code>.</p>
+</section>
+
+<section id="model">
+<h2 class="step">The model</h2>
+<h3>Domain types and the repository port</h3>
+<div class="code"><div class="code-label">apps/web/products/domain.go</div>
+<pre><code>package products
+
+<span class="c">// Product is the products aggregate.</span>
+type Product struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+<span class="c">// ErrNotFound is returned when a product does not exist.</span>
+var ErrNotFound = errors.New("products: not found")
+
+<span class="c">// ErrInvalidName is returned when a name is empty.</span>
+var ErrInvalidName = errors.New("products: name must not be empty")
+
+<span class="c">// Repository is the persistence port for Product. Adapters (sqlc by</span>
+<span class="c">// default) implement it; the transaction arrives as an explicit session.</span>
+type Repository interface {
+	List(ctx context.Context, s uow.Session) ([]Product, error)
+	Get(ctx context.Context, s uow.Session, id int64) (Product, error)
+	Create(ctx context.Context, s uow.Session, name string) (Product, error)
+	Update(ctx context.Context, s uow.Session, id int64, name string) (Product, error)
+	Delete(ctx context.Context, s uow.Session, id int64) error
+}</code></pre></div>
+<p>The port and its adapter live side by side in the feature package. There are no
+<code>domain/</code> or <code>infrastructure/</code> trees to navigate.</p>
+
+<h3>The service</h3>
+<div class="code"><div class="code-label">apps/web/products/service.go (excerpt)</div>
+<pre><code><span class="c">// Service is the products application service. Every use case runs in an</span>
+<span class="c">// explicit unit of work whose session is passed to the repository.</span>
+<span class="c">//</span>
+<span class="k">//go:expose</span>
+type Service struct {
+	repo Repository
+	work uow.UnitOfWork
+}
+
+<span class="c">// Create stores a new product.</span>
+func (s *Service) Create(ctx context.Context, name string) (Product, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Product{}, ErrInvalidName
+	}
+	var out Product
+	err := s.work.Do(ctx, func(ctx context.Context, sess uow.Session) error {
+		var err error
+		out, err = s.repo.Create(ctx, sess, name)
+		return err
+	})
+	return out, err
+}</code></pre></div>
+<ul>
+  <li><code>work.Do</code> runs the function in a transaction: it commits when the function returns
+    <code>nil</code> and rolls back otherwise.</li>
+  <li>The session is an explicit parameter, never hidden in <code>context.Context</code>.</li>
+  <li><code>//go:expose</code> lets other feature modules use the service. Without it, the service is
+    private to <code>products</code>, and <code>garmi lint boundaries</code> rejects uses from elsewhere.</li>
+</ul>
+
+<h3>The repository and SQL</h3>
+<div class="code"><div class="code-label">apps/web/products/sql/queries.sql</div>
+<pre><code>-- name: ListProducts :many
+SELECT id, name FROM products ORDER BY id;
+
+-- name: GetProduct :one
+SELECT id, name FROM products WHERE id = $1;
+
+-- name: CreateProduct :one
+INSERT INTO products (name) VALUES ($1) RETURNING id, name;
+
+-- name: UpdateProduct :one
+UPDATE products SET name = $1 WHERE id = $2 RETURNING id, name;
+
+-- name: DeleteProduct :execrows
+DELETE FROM products WHERE id = $1;</code></pre></div>
+<p><code>sqlcdb/</code> holds the Go that sqlc generates from these queries, and
+<code>repository_sqlc.go</code> adapts it to the <code>Repository</code> port. Every query runs on the
+session's connection, so it joins the caller's transaction:</p>
+<div class="code"><div class="code-label">apps/web/products/repository_sqlc.go (excerpt)</div>
+<pre><code><span class="c">// NewRepository returns the sqlc-backed Repository.</span>
+func NewRepository() Repository { return sqlcRepository{} }
+
+func (sqlcRepository) Get(ctx context.Context, s uow.Session, id int64) (Product, error) {
+	row, err := sqlcdb.New(s.DB()).GetProduct(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Product{}, ErrNotFound
+	}
+	if err != nil {
+		return Product{}, err
+	}
+	return Product{ID: row.ID, Name: row.Name}, nil
+}</code></pre></div>
+<p>Prefer another engine? <code>garmi g repository products -p web --engine=ent</code> or
+<code>--engine=gorm</code> generates a different adapter for the same port.</p>
+</section>
+
+<section id="views">
+<h2 class="step">The views</h2>
+<p>Each feature declares the variables its views use, with their Go types:</p>
+<div class="code"><div class="code-label">apps/web/products/views.go</div>
+<pre><code><span class="c">// Form is the view model of views/products/form.gox: the submitted values</span>
+<span class="c">// and the validation errors, keyed by field.</span>
+type Form struct {
+	ID     int64 <span class="c">// 0 for a new product</span>
+	Name   string
+	Errors map[string]string
+}
+
+<span class="c">// Views declares the variables of views/products/*.gox and their types, so</span>
+<span class="c">// the templates are type-checked against them at startup.</span>
+var Views = mvc.ViewSet{
+	Dir: "products",
+	Vars: map[string]any{
+		"product":  (*Product)(nil),
+		"products": (*[]Product)(nil),
+		"form":     (*Form)(nil),
+	},
+}</code></pre></div>
+<div class="code"><div class="code-label">apps/web/views/products/index.gox</div>
+<pre><code>&lt;h1&gt;Products&lt;/h1&gt;
+&lt;p&gt;&lt;a href="/products/new"&gt;New product&lt;/a&gt;&lt;/p&gt;
+{% if len(products) == 0 %}
+&lt;p&gt;No products yet.&lt;/p&gt;
+{% else %}
+&lt;ul&gt;
+{% for _, row := range products %}
+  &lt;li&gt;&lt;a href="/products/{{ row.ID }}"&gt;{{ row.Name }}&lt;/a&gt;&lt;/li&gt;
+{% end %}
+&lt;/ul&gt;
+{% end %}</code></pre></div>
+<div class="code"><div class="code-label">apps/web/views/products/form.gox</div>
+<pre><code>{% if form.ID == 0 %}
+&lt;h1&gt;New product&lt;/h1&gt;
+&lt;form method="post" action="/products"&gt;
+{% else %}
+&lt;h1&gt;Edit product&lt;/h1&gt;
+&lt;form method="post" action="/products/{{ form.ID }}"&gt;
+{% end %}
+  &lt;label&gt;Name &lt;input name="name" value="{{ form.Name }}" required&gt;&lt;/label&gt;
+  {% if msg := form.Errors["name"]; msg != "" %}&lt;p role="alert"&gt;{{ msg }}&lt;/p&gt;{% end %}
+  &lt;button type="submit"&gt;Save&lt;/button&gt;
+&lt;/form&gt;
+&lt;p&gt;&lt;a href="/products"&gt;Cancel&lt;/a&gt;&lt;/p&gt;</code></pre></div>
+<p>Views use <code>layouts/main.gox</code> without any frontmatter. Because the variables are typed,
+a mistake such as <code>{{ product.Title }}</code> stops the app at startup with an exact
+location, instead of rendering an empty string in production:</p>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">web: views/products/show.gox:1:15: product.Title undefined (type products.Product has no field or method Title)</pre></div>
+</section>
+
+<section id="controller">
+<h2 class="step">The controller</h2>
+<div class="code"><div class="code-label">apps/web/products/products_controller.go (excerpt)</div>
+<pre><code><span class="c">// Forms use POST only, as HTML does; success redirects (303), invalid input</span>
+<span class="c">// re-renders the form (422).</span>
+type ProductsController struct {
+	store *Service
+	views *mvc.Views
+}
+
+<span class="c">// Index lists every product.</span>
+<span class="c">//</span>
+<span class="k">//go:route GET /products</span>
+func (c *ProductsController) Index(w http.ResponseWriter, r *http.Request) {
+	rows, err := c.store.List(r.Context())
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	_ = c.views.Render(w, r, "products/index", http.StatusOK, map[string]any{"title": "Products", "products": rows})
+}
+
+<span class="c">// Create stores a new product from the form.</span>
+<span class="c">//</span>
+<span class="k">//go:route POST /products</span>
+func (c *ProductsController) Create(w http.ResponseWriter, r *http.Request) {
+	name := r.PostFormValue("name")
+	row, err := c.store.Create(r.Context(), name)
+	if errors.Is(err, ErrInvalidName) {
+		c.form(w, r, http.StatusUnprocessableEntity, Form{Name: name, Errors: map[string]string{"name": "Name must not be empty."}})
+		return
+	}
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	mvc.Redirect(w, r, "/products/"+strconv.FormatInt(row.ID, 10))
+}</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Path</th><th>Handler</th><th>Response</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET</code></td><td><code>/products</code></td><td><code>Index</code></td><td>The <code>products/index</code> view</td></tr>
+    <tr><td><code>GET</code></td><td><code>/products/new</code></td><td><code>New</code></td><td>An empty form</td></tr>
+    <tr><td><code>POST</code></td><td><code>/products</code></td><td><code>Create</code></td><td>303 to <code>/products/:id</code>, or 422 with the form and its errors</td></tr>
+    <tr><td><code>GET</code></td><td><code>/products/:id</code></td><td><code>Show</code></td><td>The <code>products/show</code> view, or 404</td></tr>
+    <tr><td><code>GET</code></td><td><code>/products/:id/edit</code></td><td><code>Edit</code></td><td>A filled-in form</td></tr>
+    <tr><td><code>POST</code></td><td><code>/products/:id</code></td><td><code>Update</code></td><td>303 to <code>/products/:id</code>, or 422</td></tr>
+    <tr><td><code>POST</code></td><td><code>/products/:id/delete</code></td><td><code>Delete</code></td><td>303 to <code>/products</code></td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Post/Redirect/Get:</strong> a successful form redirects with 303, so reloading the
+    page never re-submits it.</li>
+  <li><strong>Errors:</strong> <code>ErrNotFound</code> becomes a 404. Any other error is logged and
+    answered with a plain 500, so internal details never reach the browser.</li>
+  <li><strong>CSRF:</strong> the web template wraps the router in
+    <code>http.CrossOriginProtection</code>, which rejects cross-site form posts with 403. No tokens
+    are needed in the forms.</li>
+</ul>
+</section>
+
+<section id="wiring">
+<h2 class="step">The wiring</h2>
+<p>You did not write a constructor or a module declaration. <code>garmi g wire</code>, which the
+resource generator ran for you, derived them from the package:</p>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi g wire -p web --explain</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">note: apps/web/products: constructor NewProductsController is generated in new_gen.go: ProductsController declares none and it is a controller (//go:route)
+note: apps/web/products: constructor NewService is generated in new_gen.go: Service declares none and its name ends in Service
+note: apps/web/products: controller NewProductsController: returns ProductsController, which has //go:route methods
+note: apps/web/products: provider NewRepository: exported New* function in repository_sqlc.go
+note: apps/web/products: provider NewService: generated in new_gen.go
+note: apps/web/products: export NewService: //go:expose on type Service
+note: wired 3 constructor(s) across 1 module(s) and 7 route(s)</pre></div>
+<div class="code"><div class="code-label">apps/web/products/new_gen.go (generated)</div>
+<pre><code><span class="c">// Code generated by garmi g wire. DO NOT EDIT.</span>
+
+package products
+
+func NewProductsController(store *Service, views *mvc.Views) *ProductsController {
+	return &amp;ProductsController{store: store, views: views}
+}
+
+func NewService(repo Repository, work uow.UnitOfWork) *Service {
+	return &amp;Service{repo: repo, work: work}
+}</code></pre></div>
+<div class="code"><div class="code-label">apps/web/cmd/web/wire_gen.go (generated, excerpt)</div>
+<pre><code>func Build(ext Externals) (*Container, error) {
+	if ext.Views == nil {
+		return nil, errors.New("Externals.Views (*mvc.Views) is nil; it is needed by products.NewProductsController")
+	}
+	if any(ext.Work) == nil {
+		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by products.NewService")
+	}
+	c := &amp;Container{}
+	productsRepository := products.NewRepository()
+	c.ProductsRepository = productsRepository
+	productsService := products.NewService(productsRepository, ext.Work)
+	c.ProductsService = productsService
+	productsProductsController := products.NewProductsController(productsService, ext.Views)
+	c.ProductsController = productsProductsController
+	return c, nil
+}
+
+<span class="c">// ViewSets lists the view variables every feature declares (its exported</span>
+<span class="c">// Views); pass it to mvc.Load as Options.ViewSets.</span>
+func ViewSets() []mvc.ViewSet {
+	return []mvc.ViewSet{
+		products.Views,
+	}
+}</code></pre></div>
+<p>Everything is explicit Go that you can read and step through. No reflection or container runs
+at startup. Files ending in <code>_gen.go</code> are rewritten by <code>garmi g wire</code>; don't
+edit them. You change them by changing your code (see <a href="#customize">step 13</a>).</p>
+</section>
+
+<section id="database">
+<h2 class="step">Connect PostgreSQL</h2>
+<p>Start the app now and it explains what is missing:</p>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">web: Externals.Work (uow.UnitOfWork) is nil; it is needed by products.NewService</pre></div>
+<h3>Start a database and apply the migration</h3>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>docker run -d --name store-db \
+  -e POSTGRES_PASSWORD=garmi -e POSTGRES_DB=store \
+  -p 127.0.0.1:5432:5432 postgres:18-alpine
+
+docker exec -i store-db psql -U postgres -d store &lt; apps/web/migrations/*_create_products.up.sql</code></pre></div>
+<div class="code"><div class="code-label out">Output (last line)</div>
+<pre class="out">CREATE TABLE</pre></div>
+<div class="code"><div class="code-label">apps/web/migrations/…_create_products.up.sql</div>
+<pre><code>CREATE TABLE products (
+  id   BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL
+);</code></pre></div>
+<p>If the database container is still starting, <code>psql</code> fails to connect; wait a few
+seconds and run it again.</p>
+<h3>Add the driver</h3>
+<div class="code"><div class="code-label">apps/web/cmd/web/drivers.go (new file)</div>
+<pre><code>package main
+
+<span class="c">// The PostgreSQL driver, registered as "pgx".</span>
+import _ "github.com/jackc/pgx/v5/stdlib"</code></pre></div>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>(cd apps/web &amp;&amp; go get github.com/jackc/pgx/v5 &amp;&amp; go mod tidy)</code></pre></div>
+<h3>Configure the connection</h3>
+<p>Settings come from the environment, then from a git-ignored <code>.env</code> file in the
+app's working directory:</p>
+<div class="code"><div class="code-label">apps/web/.env</div>
+<pre><code>GARMI_DB_DRIVER=pgx
+DATABASE_URL=postgres://postgres:garmi@127.0.0.1:5432/store?sslmode=disable</code></pre></div>
+<p>Set both variables or neither. A web app with only one of them refuses to start.</p>
+</section>
+
+<section id="serve">
+<h2 class="step">Serve and try it</h2>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi run serve web</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">web:serve | &gt; ~/.cache/garmi/tools/air@v1.67.4/air -c dist/dev/air.toml # proxy :8080
+web:serve │ dev server on http://localhost:8080 (app on 127.0.0.1:37865; HMR /__garmi/hmr)
+web:serve:app │ {"time":"…","level":"INFO","msg":"listening","addr":"127.0.0.1:37865","pages":1}</pre></div>
+<p>Open <a href="http://localhost:8080/products">http://localhost:8080/products</a>:</p>
+<ol>
+  <li>The list says “No products yet.” Click <strong>New product</strong>.</li>
+  <li>Submit an empty name: the form returns with “Name must not be empty.”</li>
+  <li>Enter <em>Coffee beans</em> and save: you land on <code>/products/1</code>.</li>
+  <li>Click <strong>Edit</strong>, rename it, save; then <strong>Delete</strong> it.</li>
+  <li>Open <code>/products/1</code> again: 404.</li>
+</ol>
+<p>You can do the same from a terminal. The header tells the CSRF check that the request comes
+from your own site, as a browser would:</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>curl -i -X POST localhost:8080/products -H 'Sec-Fetch-Site: same-origin' --data-urlencode 'name=Coffee beans'</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">HTTP/1.1 303 See Other
+Location: /products/1</pre></div>
+</section>
+
+<section id="customize">
+<h2 class="step">Customize</h2>
+<p>Keep <code>garmi run serve web</code> running while you work: template edits appear on reload,
+and Go edits trigger a rebuild and restart.</p>
+
+<h3>Edit the layout</h3>
+<p>Add navigation to every page and view:</p>
+<div class="code"><div class="code-label">apps/web/layouts/main.gox</div>
+<pre><code>&lt;body&gt;
+<span class="k">&lt;nav&gt;&lt;a href="/"&gt;Home&lt;/a&gt; · &lt;a href="/products"&gt;Products&lt;/a&gt;&lt;/nav&gt;</span>
+&lt;main&gt;{{ Content() }}&lt;/main&gt;
+&lt;/body&gt;</code></pre></div>
+<p>Save, and the open browser tab reloads with the new navigation.</p>
+
+<h3>Add a route</h3>
+<p>Add a method with a <code>//go:route</code> tag to the controller:</p>
+<div class="code"><div class="code-label">apps/web/products/products_controller.go (append)</div>
+<pre><code><span class="c">// Count reports how many products exist, as plain text.</span>
+<span class="c">//</span>
+<span class="k">//go:route GET /products/count</span>
+func (c *ProductsController) Count(w http.ResponseWriter, r *http.Request) {
+	rows, err := c.store.List(r.Context())
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	fmt.Fprintf(w, "%d products\n", len(rows))
+}</code></pre></div>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi fmt -p web        <span class="c"># goimports adds the missing "fmt" import</span>
+garmi g wire -p web     <span class="c"># registers the new route</span></code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">fmt: 15 Go file(s) checked
+UPDATE apps/web/products/routes_gen.go
+UPDATE apps/web/api/openapi.json
+note: wired 3 constructor(s) across 1 module(s) and 8 route(s)</pre></div>
+<p><code>/products/count</code> takes precedence over <code>/products/:id</code> because the router
+(Go's <code>http.ServeMux</code>) prefers the more specific pattern.</p>
+
+<h3>Take over a constructor</h3>
+<p>Generated constructors only assign fields. When you need logic, write the constructor
+yourself, in any file of the package:</p>
+<div class="code"><div class="code-label">apps/web/products/service.go (append)</div>
+<pre><code><span class="c">// NewService returns the products service. It replaces the generated</span>
+<span class="c">// constructor because it checks its dependencies.</span>
+func NewService(repo Repository, work uow.UnitOfWork) *Service {
+	if repo == nil || work == nil {
+		panic("products: NewService needs a repository and a unit of work")
+	}
+	return &amp;Service{repo: repo, work: work}
+}</code></pre></div>
+<p>The package now declares <code>NewService</code> twice, so it does not compile until you rewire.
+The boundary lint points at the stale generated file, and the next wire removes the generated
+copy:</p>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi lint boundaries
+garmi g wire -p web</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">garmi: 1 boundary violation(s):
+apps/web/products/new_gen.go:1:1: [generated] apps/web/products/new_gen.go is out of date
+    hint: run `garmi g wire -p web`
+UPDATE apps/web/products/new_gen.go
+…</pre></div>
+<div class="callout tip"><strong>The rule of thumb</strong>
+<p>After changing routes, constructors or <code>//go:expose</code>, run <code>garmi g wire</code>.
+<code>garmi lint boundaries</code> (in CI too) catches it when you forget.</p></div>
+
+<h3>Grow the feature</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>To add</th><th>Run</th></tr></thead>
+  <tbody>
+    <tr><td>A column</td><td><code>garmi g migration add_product_price -p web</code>, then update <code>sql/schema.sql</code>, <code>sql/queries.sql</code>, the generated <code>sqlcdb/</code> code (with <code>sqlc generate</code>), the <code>Product</code> type and the form</td></tr>
+    <tr><td>Typed settings</td><td><code>garmi g config products -p web --key PAGE_SIZE:int=20</code></td></tr>
+    <tr><td>Login protection</td><td><code>garmi g middleware auth -p web -m products --template guard</code>, then <code>//go:use Auth</code> on the controller</td></tr>
+    <tr><td>Another service</td><td><code>garmi g service pricing -p web -m products</code></td></tr>
+    <tr><td>A static page</td><td><code>garmi g page about -p web</code></td></tr>
+    <tr><td>Another feature</td><td><code>garmi g resource categories -p web</code></td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="check">
+<h2 class="step">Test and check</h2>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi run test             <span class="c"># table-driven tests for the service and controller</span>
+garmi run typecheck        <span class="c"># go vet and every .gox file</span>
+garmi lint boundaries      <span class="c"># module exports, imports and fresh generated files</span>
+garmi fmt --check          <span class="c"># fails if goimports would change a file</span></code></pre></div>
+<div class="code"><div class="code-label out">Output (excerpt)</div>
+<pre class="out">web:typecheck | go vet: ok
+web:typecheck | .gox: 5 file(s) ok
+1 task(s): 1 succeeded, 0 from cache, 0 failed, 0 skipped (310ms)
+boundaries ok: 4 package(s), 1 feature module(s)</pre></div>
+<p>The generated tests use in-memory fakes of the repository, so they need no database. Run a
+task twice without changes and the second run comes from the cache.</p>
+</section>
+
+<section id="build">
+<h2 class="step">Build for production</h2>
+<div class="code"><div class="code-label">shell · in store/</div>
+<pre><code>garmi run build</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">web:build | &gt; go build -trimpath -buildvcs=false -o dist/web ./cmd/web (done)
+
+1 task(s): 1 succeeded, 0 from cache, 0 failed, 0 skipped (1.233s)</pre></div>
+<p><code>apps/web/dist/web</code> is the whole application: Go code, pages, layouts and views in one
+binary. Stop the dev server, then run it from anywhere:</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>ADDR=:8080 GARMI_DB_DRIVER=pgx \
+  DATABASE_URL='postgres://postgres:garmi@127.0.0.1:5432/store?sslmode=disable' \
+  ./apps/web/dist/web</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">{"time":"…","level":"INFO","msg":"listening","addr":":8080","pages":1}</pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>ADDR</code></td><td>Listen address, default <code>:8080</code></td></tr>
+    <tr><td><code>GARMI_DB_DRIVER</code>, <code>DATABASE_URL</code></td><td>Database driver and URL (both or neither)</td></tr>
+    <tr><td><code>GARMI_LOG_LEVEL</code></td><td><code>debug</code>, <code>info</code> (default), <code>warn</code> or <code>error</code>; logs are JSON</td></tr>
+  </tbody>
+</table></div>
+<p>The server shuts down gracefully on <code>SIGINT</code> and <code>SIGTERM</code>. A container
+image needs only the binary; set the variables in your deployment instead of a <code>.env</code>
+file. Pages written in TypeScript (<code>script: ts</code>) and WASM islands are the exception:
+ship <code>dist/ssr/ts</code> and <code>dist/wasm</code>, from <code>garmi run ssr</code> and
+<code>garmi run wasm</code>, next to the binary.</p>
+</section>
+
+<section id="troubleshooting">
+<h2 class="step">Troubleshooting</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Message</th><th>Cause and fix</th></tr></thead>
+  <tbody>
+    <tr><td><code>garmi: command not found</code></td><td>The Go bin directory is not on <code>PATH</code>. See <a href="#install">step 3</a>.</td></tr>
+    <tr><td><code>Externals.Work (uow.UnitOfWork) is nil; it is needed by products.NewService</code></td><td>No database is configured. Set <code>GARMI_DB_DRIVER</code> and <code>DATABASE_URL</code> (<a href="#database">step 11</a>).</td></tr>
+    <tr><td><code>set both GARMI_DB_DRIVER and DATABASE_URL, or neither</code></td><td>Only one of the two is set.</td></tr>
+    <tr><td><code>sql: unknown driver "pgx" (forgotten import?)</code></td><td>Add <code>cmd/web/drivers.go</code> and <code>go get</code> the driver.</td></tr>
+    <tr><td><code>relation "products" does not exist</code> in the log, 500 in the browser</td><td>The migration was not applied to the database in <code>DATABASE_URL</code>.</td></tr>
+    <tr><td><code>views/products/show.gox:1:15: product.Title undefined …</code></td><td>A template uses a field or variable its <code>ViewSet</code> does not declare. Fix the template or the view model.</td></tr>
+    <tr><td><code>[generated] … new_gen.go is out of date</code></td><td>Run <code>garmi g wire -p web</code>.</td></tr>
+    <tr><td>A form post returns 403</td><td>The request came from another origin. Submit from your own pages.</td></tr>
+    <tr><td><code>bind: address already in use</code></td><td>Another process uses the port. Stop it or set <code>ADDR</code> (binary) or <code>options: {port: …}</code> on the serve task (dev).</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="next">
+<h2 class="step">Next steps</h2>
+<div class="cards">
+  <a class="card" href="api-and-web.html"><strong>API + web app</strong><span>Move the data behind a JSON API and keep the pages in a web app.</span></a>
+  <a class="card" href="../../../README.md#cli-reference"><strong>CLI reference</strong><span>Every command, generator and option.</span></a>
+  <a class="card" href="../../architecture.md"><strong>Architecture</strong><span>Modules, DI, persistence, SSR and the task graph.</span></a>
+</div>
+</section>
+
+<footer class="page-end">
+  Garmi documentation · Guide: MVC app. Commands verified against <code>garmi</code> built from <code>main</code>.
+</footer>
+</main>
+</div>
+
+<script src="docs.js"></script>
+</body>
+</html>

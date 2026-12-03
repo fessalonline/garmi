@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a web app backed by a JSON API · Garmi docs</title>
+<meta name="description" content="Step-by-step guide: install Garmi, create an api app and a web app, generate a wired CRUD resource, connect PostgreSQL, serve both with live reload, test and build for production.">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="../../../README.md">gar<span>mi</span></a>
+  <nav aria-label="Guides">
+    <a href="api-and-web.html" aria-current="page">API + web app</a>
+    <a href="mvc-app.html">MVC app</a>
+    <a href="../../quickstart.md">Quick start</a>
+    <a href="../../../README.md#cli-reference">CLI reference</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="toc" aria-label="On this page">
+  <h2>On this page</h2>
+  <ol>
+    <li><a href="#overview">What you will build</a></li>
+    <li><a href="#prerequisites">Prerequisites</a></li>
+    <li><a href="#install">Install the CLI</a></li>
+    <li><a href="#workspace">Create a workspace</a></li>
+    <li><a href="#apps">Create the api and web apps</a></li>
+    <li><a href="#resource">Generate the orders resource</a></li>
+    <li><a href="#code">Read the generated code</a></li>
+    <li><a href="#database">Connect PostgreSQL</a></li>
+    <li><a href="#serve">Serve both apps</a></li>
+    <li><a href="#try">Try it out</a></li>
+    <li><a href="#extend">Add a page</a></li>
+    <li><a href="#check">Test and check</a></li>
+    <li><a href="#build">Build for production</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</aside>
+
+<main>
+<p class="eyebrow">Guide</p>
+<h1>Build a web app backed by a JSON API</h1>
+<p class="lede">Create two Garmi apps in one workspace: an <strong>api</strong> app that owns the
+data and serves JSON, and a <strong>web</strong> app that renders server-side HTML pages and
+calls the api over HTTP. You go from installing the CLI to running production binaries.</p>
+<ul class="meta">
+  <li><strong>Time:</strong> about 20 minutes</li>
+  <li><strong>Templates:</strong> <code>--kind=api</code> and <code>--kind=web</code></li>
+  <li><strong>Level:</strong> knows Go basics</li>
+</ul>
+
+<section id="overview">
+<h2 class="step">What you will build</h2>
+<p>An <em>orders</em> feature, split across two apps:</p>
+<div class="diagram" role="img" aria-label="Browser calls the web app on port 8080, which calls the api app on port 8081, which reads and writes PostgreSQL">
+  <div class="node"><strong>Browser</strong><small>HTML forms</small></div>
+  <div class="arrow">HTML</div>
+  <div class="node accent"><strong>web app</strong><small>:8080 · .gox views</small></div>
+  <div class="arrow">JSON / HTTP</div>
+  <div class="node accent"><strong>api app</strong><small>:8081 · /orders</small></div>
+  <div class="arrow">SQL</div>
+  <div class="node"><strong>PostgreSQL</strong><small>orders table</small></div>
+</div>
+<ul>
+  <li>The <strong>api app</strong> has a JSON API at <code>/orders</code> (list, show, create,
+    update, delete), a service that runs every use case in a unit of work, and a sqlc repository.</li>
+  <li>The <strong>web app</strong> has pages to list, show, create, edit and delete orders. It holds no
+    database code: its <code>orders</code> module talks to the api through an HTTP client.</li>
+  <li>Both apps are plain Go programs. Dependency injection and route registration are generated
+    as readable Go (<code>wire_gen.go</code>): no reflection, no runtime container.</li>
+</ul>
+</section>
+
+<section id="prerequisites">
+<h2 class="step">Prerequisites</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Tool</th><th>Why</th><th>Check</th></tr></thead>
+  <tbody>
+    <tr><td>Go 1.26 or newer</td><td>Builds the CLI and your apps</td><td><code>go version</code></td></tr>
+    <tr><td>git</td><td>Fetches modules; enables <code>garmi affected</code></td><td><code>git --version</code></td></tr>
+    <tr><td>PostgreSQL</td><td>The api app's database. This guide runs it in Docker</td><td><code>docker --version</code></td></tr>
+    <tr><td>curl</td><td>Calls the JSON API from a terminal</td><td><code>curl --version</code></td></tr>
+  </tbody>
+</table></div>
+<p>The first <code>garmi run serve</code> downloads the pinned Air live-reloader once, so you need
+network access for that step.</p>
+</section>
+
+<section id="install">
+<h2 class="step">Install the CLI</h2>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>go install github.com/fessalonline/garmi/cmd/garmi@latest</code></pre></div>
+<p><code>go install</code> puts the binary in <code>$(go env GOBIN)</code>, or in
+<code>$(go env GOPATH)/bin</code> (usually <code>~/go/bin</code>) when <code>GOBIN</code> is unset.
+Make sure that directory is on your <code>PATH</code>:</p>
+<div class="code"><div class="code-label">shell · ~/.bashrc or ~/.zshrc</div>
+<pre><code>export PATH="$PATH:$(go env GOPATH)/bin"</code></pre></div>
+<p>Open a new terminal, then check the installation:</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi version
+garmi doctor</code></pre></div>
+<p><code>garmi doctor</code> lists optional toolchains (TinyGo, tsgo, gomobile and others). None of them
+is needed for this guide.</p>
+<div class="callout warn"><strong>“garmi: command not found”</strong>
+<p>The install worked but your shell cannot see it. Run <code>ls "$(go env GOPATH)/bin"</code>: if
+<code>garmi</code> is listed, fix your <code>PATH</code> as shown above and open a new terminal.</p></div>
+</section>
+
+<section id="workspace">
+<h2 class="step">Create a workspace</h2>
+<p>A workspace is a monorepo: one <code>go.work</code>, many apps and libraries, one task graph and
+one build cache.</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi new shop
+cd shop</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">CREATE .gitignore
+CREATE AGENTS.md
+CREATE garmi-ai.yaml
+CREATE garmi.yaml
+CREATE go.work</pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>garmi.yaml</code></td><td>Where projects are discovered (<code>apps/*</code>, <code>libs/*</code>), the cache directory, parallelism and the default tasks (<code>build</code>, <code>test</code>, <code>ssr</code>, <code>typecheck</code>, <code>serve</code>…)</td></tr>
+    <tr><td><code>go.work</code></td><td>The Go modules of the workspace. Garmi adds each new app to it</td></tr>
+    <tr><td><code>.gitignore</code></td><td>Ignores <code>.garmi/</code>, <code>dist/</code>, <code>node_modules/</code> and <code>.env</code> files</td></tr>
+    <tr><td><code>AGENTS.md</code>, <code>garmi-ai.yaml</code></td><td>Instructions for AI coding agents. Add <code>--ai=claude,cursor,copilot,codex</code> to <code>garmi new</code> to generate each tool's native files too</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="apps">
+<h2 class="step">Create the api and web apps</h2>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>garmi g app api                 <span class="c"># --kind=api is the default</span>
+garmi g app web --kind=web</code></pre></div>
+<p>Each app is its own Go module and needs the Garmi framework in its <code>go.mod</code>. The
+generator reminds you:</p>
+<div class="code"><div class="code-label out">Output (excerpt)</div>
+<pre class="out">note: apps/web imports github.com/fessalonline/garmi: run `cd apps/web &amp;&amp; go get github.com/fessalonline/garmi@latest` before building, or use a workspace created with --garmi-path</pre></div>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>(cd apps/api &amp;&amp; go get github.com/fessalonline/garmi@latest)
+(cd apps/web &amp;&amp; go get github.com/fessalonline/garmi@latest)</code></pre></div>
+<div class="callout"><strong>Working from a Garmi checkout?</strong>
+<p>Create the workspace with <code>garmi new shop --garmi-path ../garmi</code> instead. The
+checkout is added to <code>go.work</code> and the <code>go get</code> lines are not needed.</p></div>
+
+<h3>What each template gives you</h3>
+<pre class="tree"><code>apps/
+├── api/                    <span class="c"># --kind=api</span>
+│   ├── go.mod
+│   ├── project.yaml        <span class="c"># tasks: build, test, typecheck, serve</span>
+│   └── cmd/api/
+│       ├── main.go         <span class="c"># composition root: config, logger, DB, router, server</span>
+│       ├── config.go       <span class="c"># ADDR, GARMI_LOG_LEVEL, GARMI_DB_DRIVER, DATABASE_URL</span>
+│       └── wire_gen.go     <span class="c"># generated: Build() and RegisterRoutes()</span>
+└── web/                    <span class="c"># --kind=web</span>
+    ├── go.mod
+    ├── project.yaml        <span class="c"># tasks: build, test, typecheck, ssr, serve</span>
+    ├── site.go             <span class="c"># embeds pages/, layouts/, views/; page globals and data</span>
+    ├── site_test.go
+    ├── layouts/main.gox    <span class="c"># the default layout of every page</span>
+    ├── pages/index.gox     <span class="c"># file-routed page: /</span>
+    ├── views/              <span class="c"># templates rendered by controllers</span>
+    └── cmd/web/
+        ├── main.go
+        ├── config.go
+        └── wire_gen.go</code></pre>
+<p>The two templates differ in what they serve:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>api template</th><th>web template</th></tr></thead>
+  <tbody>
+    <tr><td>Serves</td><td>Controllers only (JSON)</td><td>File-routed <code>.gox</code> pages, plus controllers that render views</td></tr>
+    <tr><td>Database</td><td>Required: the server refuses to start without <code>GARMI_DB_DRIVER</code> and <code>DATABASE_URL</code></td><td>Optional: opened only when both are set</td></tr>
+    <tr><td>Security</td><td>—</td><td>Cross-origin <code>POST</code>, <code>PUT</code> and <code>DELETE</code> requests are rejected (CSRF protection via <code>http.CrossOriginProtection</code>)</td></tr>
+    <tr><td>Default port</td><td colspan="2"><code>ADDR</code>, default <code>:8080</code>. You move the api to 8081 in <a href="#database">step 8</a></td></tr>
+  </tbody>
+</table></div>
+<p>A page is a <code>.gox</code> file: HTML with Go expressions. It needs no frontmatter: it uses
+<code>layouts/main.gox</code> by default.</p>
+<div class="code"><div class="code-label">apps/web/pages/index.gox</div>
+<pre><code>&lt;h1&gt;{{ title }}&lt;/h1&gt;
+&lt;p&gt;Served by Garmi from &lt;code&gt;pages/index.gox&lt;/code&gt; at {{ path }}.&lt;/p&gt;</code></pre></div>
+<p><code>title</code> and <code>path</code> are declared in <code>site.go</code> (<code>Globals</code>, with their
+types) and filled per request by <code>Data</code>. Templates are type-checked against these
+declarations.</p>
+</section>
+
+<section id="resource">
+<h2 class="step">Generate the orders resource</h2>
+<p>One generator creates the whole feature in both apps and wires them. Preview it first:</p>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>garmi g resource orders -p api --web web --dry-run
+garmi g resource orders -p api --web web</code></pre></div>
+<div class="code"><div class="code-label out">Output (abridged)</div>
+<pre class="out">CREATE apps/api/migrations/20261203185927_create_orders.down.sql
+CREATE apps/api/migrations/20261203185927_create_orders.up.sql
+CREATE apps/api/orders/domain.go
+CREATE apps/api/orders/orders_controller.go
+CREATE apps/api/orders/repository_sqlc.go
+CREATE apps/api/orders/service.go
+…
+CREATE apps/web/orders/client.go
+CREATE apps/web/orders/orders_controller.go
+CREATE apps/web/orders/views.go
+CREATE apps/web/views/orders/form.gox
+CREATE apps/web/views/orders/index.gox
+CREATE apps/web/views/orders/show.gox
+CREATE apps/api/orders/module_gen.go
+CREATE apps/api/orders/new_gen.go
+CREATE apps/api/orders/routes_gen.go
+…
+UPDATE apps/api/cmd/api/wire_gen.go
+UPDATE apps/web/cmd/web/wire_gen.go
+note: web calls api at $API_URL (default http://localhost:8081); run the two apps on different ports, e.g. add `options: {port: 8081}` to the serve task in apps/api/project.yaml
+note: apply apps/api/migrations/*_create_orders.up.sql to your database, then start api with GARMI_DB_DRIVER and DATABASE_URL set (and the driver imported in cmd/api/drivers.go)
+note: wired 3 constructor(s) across 1 module(s) and 5 route(s)
+note: wired 3 constructor(s) across 1 module(s) and 7 route(s)</pre></div>
+<p>The two <code>note:</code> lines are your to-do list for <a href="#database">step 8</a>.
+The migration timestamp in the file names will be yours, not the one shown.</p>
+
+<h3>The api side: <code>apps/api/orders/</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>File</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>domain.go</code></td><td>The <code>Order</code> type, <code>ErrNotFound</code>, <code>ErrInvalidName</code> and the <code>Repository</code> port (interface)</td></tr>
+    <tr><td><code>service.go</code></td><td>The <code>Service</code>: validation and one unit of work per use case</td></tr>
+    <tr><td><code>orders_controller.go</code></td><td>JSON handlers declared with <code>//go:route</code></td></tr>
+    <tr><td><code>repository_sqlc.go</code></td><td>The <code>Repository</code> adapter over the sqlc queries</td></tr>
+    <tr><td><code>sql/schema.sql</code>, <code>sql/queries.sql</code>, <code>sqlc.yaml</code>, <code>sqlcdb/</code></td><td>sqlc input and its generated Go (PostgreSQL dialect)</td></tr>
+    <tr><td><code>*_test.go</code></td><td>Table-driven tests for the service and controller</td></tr>
+    <tr><td><code>module_gen.go</code>, <code>new_gen.go</code>, <code>routes_gen.go</code></td><td>Generated by <code>garmi g wire</code>. Do not edit</td></tr>
+  </tbody>
+</table></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Path</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET</code></td><td><code>/orders</code></td><td>200, JSON array</td></tr>
+    <tr><td><code>GET</code></td><td><code>/orders/:id</code></td><td>200, or 404</td></tr>
+    <tr><td><code>POST</code></td><td><code>/orders</code></td><td>201 with the new order, or 422 for an empty name</td></tr>
+    <tr><td><code>PUT</code></td><td><code>/orders/:id</code></td><td>200, 404 or 422</td></tr>
+    <tr><td><code>DELETE</code></td><td><code>/orders/:id</code></td><td>204, or 404</td></tr>
+  </tbody>
+</table></div>
+<p>The routes are also described in <code>apps/api/api/openapi.json</code>, regenerated with the wiring.</p>
+
+<h3>The web side: <code>apps/web/orders/</code> and <code>apps/web/views/orders/</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>File</th><th>Contents</th></tr></thead>
+  <tbody>
+    <tr><td><code>domain.go</code></td><td>The web app's own <code>Order</code> type and the <code>Store</code> port</td></tr>
+    <tr><td><code>client.go</code></td><td><code>Client</code>, the HTTP adapter of <code>Store</code>, and <code>APIBase</code>, read from <code>API_URL</code> (default <code>http://localhost:8081</code>)</td></tr>
+    <tr><td><code>orders_controller.go</code></td><td>Page handlers: render views, redirect after a successful form, re-render with errors on invalid input</td></tr>
+    <tr><td><code>views.go</code></td><td>The <code>Form</code> view model and <code>Views</code>, the typed variables of the templates</td></tr>
+    <tr><td><code>views/orders/{index,show,form}.gox</code></td><td>The templates</td></tr>
+  </tbody>
+</table></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Method</th><th>Path</th><th>Page or action</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET</code></td><td><code>/orders</code></td><td>List</td></tr>
+    <tr><td><code>GET</code></td><td><code>/orders/new</code></td><td>Empty form</td></tr>
+    <tr><td><code>POST</code></td><td><code>/orders</code></td><td>Create, then 303 to <code>/orders/:id</code>; 422 re-renders the form</td></tr>
+    <tr><td><code>GET</code></td><td><code>/orders/:id</code></td><td>Details</td></tr>
+    <tr><td><code>GET</code></td><td><code>/orders/:id/edit</code></td><td>Edit form</td></tr>
+    <tr><td><code>POST</code></td><td><code>/orders/:id</code></td><td>Update, then 303</td></tr>
+    <tr><td><code>POST</code></td><td><code>/orders/:id/delete</code></td><td>Delete, then 303 to <code>/orders</code></td></tr>
+  </tbody>
+</table></div>
+<p>HTML forms can only send <code>GET</code> and <code>POST</code>, so updates and deletes are
+<code>POST</code> routes in the web app.</p>
+</section>
+
+<section id="code">
+<h2 class="step">Read the generated code</h2>
+<p>Garmi aims for code you only write when it carries behaviour. Four conventions do the rest.</p>
+
+<h3>Routes are comment tags</h3>
+<div class="code"><div class="code-label">apps/api/orders/orders_controller.go (excerpt)</div>
+<pre><code>type OrdersController struct {
+	svc *Service
+}
+
+<span class="c">// Show returns one order.</span>
+<span class="c">//</span>
+<span class="k">//go:route GET /orders/:id</span>
+func (c *OrdersController) Show(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)        <span class="c">// routing.Param(r, "id")</span>
+	if !ok {
+		return
+	}
+	row, err := c.svc.Get(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)     <span class="c">// ErrNotFound → 404, ErrInvalidName → 422, else 500</span>
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}</code></pre></div>
+<p>Handlers are ordinary <code>http.HandlerFunc</code> methods. <code>garmi g wire</code> turns the
+<code>//go:route</code> tags into registration code in <code>routes_gen.go</code>.</p>
+
+<h3>Transactions are explicit</h3>
+<div class="code"><div class="code-label">apps/api/orders/service.go (excerpt)</div>
+<pre><code><span class="c">// Service is the orders application service. Every use case runs in an</span>
+<span class="c">// explicit unit of work whose session is passed to the repository.</span>
+<span class="c">//</span>
+<span class="k">//go:expose</span>
+type Service struct {
+	repo Repository
+	work uow.UnitOfWork
+}
+
+func (s *Service) Create(ctx context.Context, name string) (Order, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Order{}, ErrInvalidName
+	}
+	var out Order
+	err := s.work.Do(ctx, func(ctx context.Context, sess uow.Session) error {
+		var err error
+		out, err = s.repo.Create(ctx, sess, name)
+		return err
+	})
+	return out, err
+}</code></pre></div>
+<p>The session is a parameter, never hidden in <code>context.Context</code>, so you can see which
+calls share a transaction.</p>
+
+<h3>Modules and constructors are inferred</h3>
+<p>There is no <code>module.go</code> and no <code>NewService</code> in the source. <code>garmi g wire</code>
+reads the package and writes them, as checked-in Go:</p>
+<div class="code"><div class="code-label">apps/api/orders/module_gen.go (generated)</div>
+<pre><code><span class="c">// Code generated by garmi g wire. DO NOT EDIT.</span>
+
+package orders
+
+import "github.com/fessalonline/garmi/pkg/modkit"
+
+var Module = modkit.ModuleDef{
+	Name:        "orders",
+	Providers:   []any{NewRepository, NewService},
+	Controllers: []any{NewOrdersController},
+	Exports:     []any{NewService},
+}</code></pre></div>
+<div class="code"><div class="code-label">apps/api/orders/new_gen.go (generated, excerpt)</div>
+<pre><code>func NewService(repo Repository, work uow.UnitOfWork) *Service {
+	return &amp;Service{repo: repo, work: work}
+}</code></pre></div>
+<ul>
+  <li><strong>Providers</strong> are exported <code>New*</code> functions (here <code>NewRepository</code> in
+    <code>repository_sqlc.go</code>) plus generated constructors.</li>
+  <li><strong>Controllers</strong> are types with <code>//go:route</code> methods.</li>
+  <li><strong>Exports</strong>, what other modules may use, are marked <code>//go:expose</code>.</li>
+  <li>A constructor is generated for a controller, a type whose name ends in <code>Service</code>, or a type
+    marked <code>//go:provide</code>, when you have not written one. Write <code>NewService</code> yourself
+    (to validate or set defaults) and the generated one disappears on the next <code>garmi g wire</code>.</li>
+</ul>
+<p>Run <code>garmi g wire -p api --explain</code> to see why each entry was inferred. Prefer a
+hand-written module? Pass <code>--explicit</code> to <code>garmi g resource</code> or
+<code>garmi g module</code>.</p>
+
+<h3>The composition root is plain Go</h3>
+<div class="code"><div class="code-label">apps/api/cmd/api/wire_gen.go (generated, excerpt)</div>
+<pre><code>func Build(ext Externals) (*Container, error) {
+	if any(ext.Work) == nil {
+		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by orders.NewService")
+	}
+	c := &amp;Container{}
+	ordersRepository := orders.NewRepository()
+	c.OrdersRepository = ordersRepository
+	ordersService := orders.NewService(ordersRepository, ext.Work)
+	c.OrdersService = ordersService
+	ordersOrdersController := orders.NewOrdersController(ordersService)
+	c.OrdersController = ordersOrdersController
+	return c, nil
+}</code></pre></div>
+<p>A missing or mistyped dependency is a compile error, and you can step through startup in a
+debugger. Values from outside the modules (database, logger, settings) come from the
+<code>Externals</code> struct in <code>cmd/api/main.go</code>.</p>
+<div class="callout tip"><strong>Regenerate after changes</strong>
+<p>After you add a controller, a route, a constructor or a <code>//go:expose</code>, run
+<code>garmi g wire -p api</code> (or <code>-p web</code>). <code>garmi lint boundaries</code> fails if a
+generated file is stale.</p></div>
+</section>
+
+<section id="database">
+<h2 class="step">Connect PostgreSQL</h2>
+<h3>Start a database</h3>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>docker run -d --name shop-db \
+  -e POSTGRES_PASSWORD=garmi -e POSTGRES_DB=shop \
+  -p 127.0.0.1:5432:5432 postgres:18-alpine</code></pre></div>
+<p>Any PostgreSQL server works; adjust the URL below to match yours.</p>
+
+<h3>Apply the migration</h3>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>docker exec -i shop-db psql -U postgres -d shop &lt; apps/api/migrations/*_create_orders.up.sql</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">CREATE TABLE</pre></div>
+<div class="code"><div class="code-label">apps/api/migrations/…_create_orders.up.sql</div>
+<pre><code>CREATE TABLE orders (
+  id   BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL
+);</code></pre></div>
+<p>The <code>.down.sql</code> file drops the table. Use any migration runner you like
+(golang-migrate, goose, Atlas); the files follow the common up/down convention.</p>
+
+<h3>Add the driver</h3>
+<p>The apps use <code>database/sql</code> and open the driver named by <code>GARMI_DB_DRIVER</code>.
+Import the driver once in the composition root:</p>
+<div class="code"><div class="code-label">apps/api/cmd/api/drivers.go (new file)</div>
+<pre><code>package main
+
+<span class="c">// The PostgreSQL driver, registered as "pgx".</span>
+import _ "github.com/jackc/pgx/v5/stdlib"</code></pre></div>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>(cd apps/api &amp;&amp; go get github.com/jackc/pgx/v5 &amp;&amp; go mod tidy)</code></pre></div>
+
+<h3>Configure the api</h3>
+<p>Apps read settings from the environment, then from a <code>.env</code> file in their working
+directory. <code>.env</code> files are git-ignored.</p>
+<div class="code"><div class="code-label">apps/api/.env</div>
+<pre><code>GARMI_DB_DRIVER=pgx
+DATABASE_URL=postgres://postgres:garmi@127.0.0.1:5432/shop?sslmode=disable</code></pre></div>
+
+<h3>Give the api its own port</h3>
+<p>Both apps default to port 8080, and the web app expects the api on 8081. Set the api's dev
+server port in its <code>project.yaml</code>:</p>
+<div class="code"><div class="code-label">apps/api/project.yaml</div>
+<pre><code>name: api
+kind: app
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./cmd/api
+  test: {}
+  typecheck: {}
+  serve:
+    executor: dev-serve
+    cache: false
+    <span class="k">options:</span>
+      <span class="k">port: 8081</span></code></pre></div>
+<p>The web app needs no configuration: its <code>API_URL</code> defaults to
+<code>http://localhost:8081</code> and it has no database of its own.</p>
+</section>
+
+<section id="serve">
+<h2 class="step">Serve both apps</h2>
+<p>Use two terminals, both in <code>shop/</code>:</p>
+<div class="code"><div class="code-label">terminal 1</div>
+<pre><code>garmi run serve api</code></pre></div>
+<div class="code"><div class="code-label">terminal 2</div>
+<pre><code>garmi run serve web</code></pre></div>
+<div class="code"><div class="code-label out">Output (terminal 1)</div>
+<pre class="out">api:serve | &gt; ~/.cache/garmi/tools/air@v1.67.4/air -c dist/dev/air.toml # proxy :8081
+api:serve │ dev server on http://localhost:8081 (app on 127.0.0.1:37557; HMR /__garmi/hmr)
+api:serve:app │ {"time":"…","level":"INFO","msg":"listening","addr":"127.0.0.1:37557"}</pre></div>
+<p><code>garmi run serve</code> runs the app under Air: it rebuilds and restarts on every
+<code>.go</code> change, serves <code>.gox</code> files straight from disk, and reloads open browser
+tabs. The public port (8080 or 8081) is a small proxy in front of the app's internal port.</p>
+<p>Stop a server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+</section>
+
+<section id="try">
+<h2 class="step">Try it out</h2>
+<h3>The JSON API</h3>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>curl -i -X POST localhost:8081/orders -H 'Content-Type: application/json' -d '{"name":"First order"}'</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">HTTP/1.1 201 Created
+Content-Type: application/json
+
+{"id":1,"name":"First order"}</pre></div>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>curl localhost:8081/orders
+curl -X PUT localhost:8081/orders/1 -d '{"name":"Renamed"}'
+curl -i -X POST localhost:8081/orders -d '{"name":"  "}'     <span class="c"># 422: the name is empty after trimming</span>
+curl -i localhost:8081/orders/99                          <span class="c"># 404</span></code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">[{"id":1,"name":"First order"}]
+{"id":1,"name":"Renamed"}
+HTTP/1.1 422 Unprocessable Entity
+…
+HTTP/1.1 404 Not Found</pre></div>
+
+<h3>The web pages</h3>
+<p>Open <a href="http://localhost:8080/orders">http://localhost:8080/orders</a>. You see the order
+created through the API, because the web app reads it from there. Then:</p>
+<ol>
+  <li>Click <strong>New order</strong>, submit an empty name: the form comes back with
+    “Name must not be empty.” (status 422).</li>
+  <li>Enter a name and save: you are redirected (303) to the new order's page.</li>
+  <li>Use <strong>Edit</strong> and <strong>Delete</strong> on that page.</li>
+  <li>Check <code>curl localhost:8081/orders</code>: the api has every change.</li>
+</ol>
+<div class="callout"><strong>Cross-site protection</strong>
+<p>The web app rejects form posts from other sites with <code>403 Forbidden</code>, based on the
+browser's <code>Sec-Fetch-Site</code> and <code>Origin</code> headers. Requests from your own pages,
+and plain <code>curl</code> requests without those headers, are allowed.</p></div>
+</section>
+
+<section id="extend">
+<h2 class="step">Add a page</h2>
+<p>With <code>garmi run serve web</code> still running:</p>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>garmi g page about -p web</code></pre></div>
+<div class="code"><div class="code-label">apps/web/pages/about.gox</div>
+<pre><code>&lt;h1&gt;{{ title }}&lt;/h1&gt;
+&lt;p&gt;This is &lt;code&gt;pages/about.gox&lt;/code&gt;, served at /about.&lt;/p&gt;</code></pre></div>
+<p>Open <a href="http://localhost:8080/about">http://localhost:8080/about</a>; no restart is needed.
+Pages are routed by file path: <code>pages/team/index.gox</code> serves <code>/team</code>. Edit the
+file and the browser reloads.</p>
+<p>Frontmatter is optional and only needed to change a default:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Key</th><th>Default</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td><code>layout</code></td><td>The layout named after the page's folder, if any, then <code>main</code></td><td><code>layout: none</code> renders the page without a layout</td></tr>
+    <tr><td><code>script</code></td><td><code>ts</code> when the page has a <code>&lt;script lang="ts"&gt;</code> block</td><td><code>script: go</code></td></tr>
+    <tr><td><code>platforms</code></td><td>Web only</td><td><code>platforms: [web, ios, android]</code> shares the page with mobile apps</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">example frontmatter</div>
+<pre><code>---
+layout: none
+---
+&lt;h1&gt;A page without the main layout&lt;/h1&gt;</code></pre></div>
+</section>
+
+<section id="check">
+<h2 class="step">Test and check</h2>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>garmi run test             <span class="c"># go test in every project</span>
+garmi run typecheck        <span class="c"># go vet and .gox templates</span>
+garmi lint boundaries      <span class="c"># modules use only each other's exports</span>
+garmi fmt --check          <span class="c"># goimports formatting</span>
+garmi list                 <span class="c"># projects, tasks and dependencies</span></code></pre></div>
+<div class="code"><div class="code-label out">Output (excerpt)</div>
+<pre class="out">web:test | ok   shop/apps/web/orders (24 tests)
+2 task(s): 2 succeeded, 0 from cache, 0 failed, 0 skipped (1.652s)
+boundaries ok: 6 package(s), 2 feature module(s)
+PROJECT  KIND  PATH      TASKS                           DEPENDENCIES
+api      app   apps/api  build,serve,test,typecheck      -
+web      app   apps/web  build,serve,ssr,test,typecheck  -</pre></div>
+<p>Run a task again without changes and its result comes from the content-addressed cache
+(<code>2 from cache</code>). In a git repository, <code>garmi run test --affected --base main</code>
+limits work to the projects a change touches.</p>
+</section>
+
+<section id="build">
+<h2 class="step">Build for production</h2>
+<div class="code"><div class="code-label">shell · in shop/</div>
+<pre><code>garmi run build</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">web:build | &gt; go build -trimpath -buildvcs=false -o dist/web ./cmd/web (done)
+api:build | &gt; go build -trimpath -buildvcs=false -o dist/api ./cmd/api (done)
+
+2 task(s): 2 succeeded, 0 from cache, 0 failed, 0 skipped (5.292s)</pre></div>
+<p>You get two self-contained binaries: <code>apps/api/dist/api</code> and
+<code>apps/web/dist/web</code>. The web binary embeds its pages, layouts and views, so you can run
+it from any directory. Configure both with environment variables:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Variable</th><th>App</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>ADDR</code></td><td>both</td><td>Listen address, default <code>:8080</code></td></tr>
+    <tr><td><code>GARMI_DB_DRIVER</code>, <code>DATABASE_URL</code></td><td>api (required)</td><td>Database driver name and connection URL</td></tr>
+    <tr><td><code>API_URL</code></td><td>web</td><td>The api's base URL, default <code>http://localhost:8081</code></td></tr>
+    <tr><td><code>GARMI_LOG_LEVEL</code></td><td>both</td><td><code>debug</code>, <code>info</code> (default), <code>warn</code> or <code>error</code>; logs are JSON</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">shell · stop the dev servers first</div>
+<pre><code>ADDR=:8081 GARMI_DB_DRIVER=pgx \
+  DATABASE_URL='postgres://postgres:garmi@127.0.0.1:5432/shop?sslmode=disable' \
+  ./apps/api/dist/api &amp;
+
+API_URL=http://localhost:8081 ./apps/web/dist/web</code></pre></div>
+<div class="code"><div class="code-label out">Output</div>
+<pre class="out">{"time":"…","level":"INFO","msg":"listening","addr":":8081"}
+{"time":"…","level":"INFO","msg":"listening","addr":":8080","pages":2}</pre></div>
+<p>Both servers shut down gracefully on <code>SIGINT</code> or <code>SIGTERM</code>, which makes them
+container-friendly. A minimal image needs only the binary.</p>
+</section>
+
+<section id="troubleshooting">
+<h2 class="step">Troubleshooting</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Message</th><th>Cause and fix</th></tr></thead>
+  <tbody>
+    <tr><td><code>garmi: command not found</code></td><td>The Go bin directory is not on <code>PATH</code>. See <a href="#install">step 3</a>.</td></tr>
+    <tr><td><code>api: set GARMI_DB_DRIVER and DATABASE_URL (and import the driver package) to start the server</code></td><td>The api always needs a database. Create <code>apps/api/.env</code> or export the variables; when running a binary, <code>.env</code> is read from the current directory.</td></tr>
+    <tr><td><code>sql: unknown driver "pgx" (forgotten import?)</code></td><td><code>cmd/api/drivers.go</code> is missing or the module was not fetched. See <a href="#database">step 8</a>.</td></tr>
+    <tr><td><code>bind: address already in use</code></td><td>Two apps on one port. Give the api <code>port: 8081</code> in <code>project.yaml</code> (dev) or <code>ADDR=:8081</code> (binary).</td></tr>
+    <tr><td><code>/orders</code> in the web app returns 500, and the log shows <code>orders api: … connection refused</code></td><td>The api is not running, or <code>API_URL</code> points elsewhere.</td></tr>
+    <tr><td>A cross-site form post returns 403</td><td>Expected: CSRF protection. Post from your own pages.</td></tr>
+    <tr><td><code>garmi lint boundaries</code> reports a stale <code>module_gen.go</code></td><td>Run <code>garmi g wire -p &lt;app&gt;</code> after changing constructors, routes or <code>//go:expose</code>.</td></tr>
+    <tr><td>A <code>.gox</code> view error at startup, such as <code>order.Title undefined</code></td><td>The template uses a field the view model does not have. The message names the file, line and column.</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="next">
+<h2 class="step">Next steps</h2>
+<div class="cards">
+  <a class="card" href="mvc-app.html"><strong>Build an MVC app</strong><span>One web app that owns its data: model, views and controller in one place.</span></a>
+  <a class="card" href="../../../README.md#cli-reference"><strong>CLI reference</strong><span>Every command, generator and option.</span></a>
+  <a class="card" href="../../architecture.md"><strong>Architecture</strong><span>Modules, DI, persistence, SSR and the task graph.</span></a>
+</div>
+<p>Ideas to extend the app:</p>
+<ul>
+  <li><code>garmi g config orders -p api --key PAGE_SIZE:int=50</code>: typed module settings read from the environment.</li>
+  <li><code>garmi g middleware auth -p web -m orders --template guard</code>: a guard attached to routes with <code>//go:use</code>.</li>
+  <li><code>garmi g adapter mailer -p api -m orders --port Notifier --http</code>: an outbound HTTP adapter for a port.</li>
+  <li><code>garmi g migration add_order_total -p api</code>: the next schema change.</li>
+</ul>
+</section>
+
+<footer class="page-end">
+  Garmi documentation · Guide: API + web app. Commands verified against <code>garmi</code> built from <code>main</code>.
+</footer>
+</main>
+</div>
+
+<script src="docs.js"></script>
+</body>
+</html>
