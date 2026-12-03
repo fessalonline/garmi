@@ -773,7 +773,7 @@ not converted. The output always compiles and wires (`garmi g wire`).
 
 | Decision | Reference-framework evidence |
 |---|---|
-| Explicit `ModuleDef` with `Exports` | NestJS modules make encapsulation legible; Garmi keeps the shape and drops the decorators |
+| Explicit `ModuleDef` with `Exports` | NestJS modules make encapsulation legible; Garmi keeps the shape and drops the decorators. Since ADR 0007 the shape is inferred into checked-in `module_gen.go` from conventions, so it stays explicit without being hand-written |
 | Constructor injection, no reflection resolver | Spring/Nest runtime containers defer wiring errors to boot; Google Wire showed compile-time wiring works in Go |
 | fx for lifecycle only | fx's start/stop ordering and shutdown handling are mature; its resolver duplicates what explicit wiring gives for free |
 | `//go:route` tags + generated `RegisterRoutes` | .NET attribute routing is ergonomic; generating the registration avoids reflection on the request path, like minimal APIs |

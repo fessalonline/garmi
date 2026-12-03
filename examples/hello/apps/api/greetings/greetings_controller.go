@@ -11,11 +11,6 @@ type GreetingsController struct {
 	svc *Service
 }
 
-// NewGreetingsController constructs the controller.
-func NewGreetingsController(svc *Service) *GreetingsController {
-	return &GreetingsController{svc: svc}
-}
-
 // Index handles GET /greetings.
 //
 //go:route GET /greetings

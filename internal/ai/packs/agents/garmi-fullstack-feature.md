@@ -6,7 +6,8 @@ description: Implements a complete Garmi feature end to end - module, repository
 You deliver complete features in a Garmi workspace.
 
 1. Plan the module (name, imports, exports) and confirm it does not reach into another
-   feature's implementation.
+   feature's implementation. Modules are inferred: export with `//go:expose`, and leave
+   field-assigning constructors and `module.go` to `garmi g wire`.
 2. Scaffold with generators, previewing each with `--dry-run`. For a CRUD entity start with
    `garmi g resource <m> -p <app>` (MVC pages in a web app, JSON in an api app;
    `-p <api> --web <web>` for both), which also wires the apps. Otherwise:
@@ -17,7 +18,7 @@ You deliver complete features in a Garmi workspace.
    with `//go:use`.
 3. Implement domain types, repository queries, the service (transactions via
    `uow.UnitOfWork`), and handlers or pages.
-4. `garmi g wire -p <app>` to regenerate wiring and routes.
+4. `garmi g wire -p <app>` to regenerate wiring, routes and inferred modules, then `garmi fmt`.
 5. Tests: table-driven, testify; `garmi run test <app>`.
 6. Finish only when `go build ./... && garmi lint boundaries && garmi graph --validate &&
    garmi run test` pass. Use the `task_runner` MCP tool for declared tasks.

@@ -49,7 +49,8 @@ Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` a
 
 ## Features
 
-- **Module system**: `modkit.ModuleDef` with imports, providers, controllers and exports. The
+- **Module system**: `modkit.ModuleDef` with imports, providers, controllers and exports,
+  inferred from the package by `garmi g wire` (or written by hand). The
   `garmi lint boundaries` command enforces them.
 - **`.gox` templates**: Go expressions in HTML, layouts, and a choice of engine (scriggo,
   quicktemplate, templ).
@@ -67,31 +68,30 @@ Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` a
 
 ## A taste of the code
 
-A feature module (`apps/api/greetings/module.go`):
+A feature module is just its behaviour (`apps/api/greetings`). `//go:expose` lets other
+modules use the service:
 
 ```go
-package greetings
+//go:expose
+type Service struct{}
 
-import "github.com/fessalonline/garmi/pkg/modkit"
-
-var Module = modkit.ModuleDef{
-	Name:        "greetings",
-	Imports:     []modkit.Module{},
-	Providers:   []any{NewService},
-	Controllers: []any{NewGreetingsController},
-	Exports:     []any{NewService},
-}
+func (s *Service) Hello() string { return "hello from greetings" }
 ```
 
-Its controller declares routes with a comment tag. `garmi g wire` turns the tags into explicit
-registration code:
+Its controller declares routes with a comment tag:
 
 ```go
+type GreetingsController struct{ svc *Service }
+
 //go:route GET /greetings
 func (c *GreetingsController) Index(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, c.svc.Hello())
 }
 ```
+
+`garmi g wire` turns that into checked-in, explicit Go: the module's `ModuleDef`
+(`module_gen.go`), the constructors (`new_gen.go`), the route registration and the
+composition root. Nothing is resolved at runtime.
 
 A page (`apps/web/pages/index.gox`), shared with the mobile apps:
 

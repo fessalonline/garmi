@@ -11,13 +11,12 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 - A plan that changes architecture (the module system, DI, persistence, routing, the template
   contract or the dependency list) starts with an ADR in `docs/adr/`. Implement only after it is
   accepted.
-- A plan names the files it touches, the existing helpers it reuses, and the verification
-  commands it will run.
+- A plan names the files it touches, the helpers it reuses, and its verification commands.
 
 ## Boundary-lint workflow
 1. Put the code in its feature package: the port next to the domain types, the adapter in a
    sibling file, and the wiring in `cmd/<app>/`.
-2. Change a module's surface only through `Exports`.
+2. Change a module's surface only with `//go:expose` (or `Exports` in a hand-written `module.go`).
 3. Regenerate the wiring: `garmi g wire -p <app>`.
 4. Check: `garmi lint boundaries` and `garmi graph --validate` (in `examples/hello`, use
    `bin/garmi -C examples/hello …`).
@@ -27,8 +26,8 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 | Generator | Use |
 |---|---|
 | `app <name> --kind=api\|web\|lib` | New project |
-| `resource <name> [--web <web-app>]` | Wired CRUD feature: MVC pages in a web app, JSON in an api app |
-| `module <name> [--with-repository]` | Feature module (sqlc repository and UoW service) |
+| `resource <name> [--web <web-app>]` | Wired CRUD feature: MVC pages (web) or JSON (api) |
+| `module <name> [--with-repository] [--explicit]` | Feature package; wire infers its `module_gen.go` |
 | `controller\|service\|middleware\|adapter <name> -m <module>` | Pieces of a module; attach middleware with `//go:use` |
 | `config <module> --key NAME:type[=default]` | Module settings, read from `Env` |
 | `repository <name> --engine=sqlc\|ent\|gorm` | Repository adapter |
@@ -39,9 +38,9 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 | `mobile-app <name> --web <app>` | WebView app sharing pages |
 | `mobile-lib\|mobile-native\|interop-flutter <name>` | Native options |
 | `migrate <src> --from=nestjs\|express\|nextjs -p <app>` | Port a TypeScript app |
-| `wire -p <app>` | Explicit DI wiring, routes and OpenAPI |
+| `wire -p <app> [--explain]` | DI wiring, routes, OpenAPI, inferred modules and constructors |
 
-Use `--dry-run` to preview a generator. Afterwards, run `go build ./...` and the boundary lint.
+Preview with `--dry-run`; afterwards run `garmi fmt`, `go build ./...` and the boundary lint.
 
 ## Never do this
 - Never resolve dependencies by reflection, struct tags or `fx` providers.

@@ -12,7 +12,11 @@ For the mobile target, `apps/web/site.go` puts `shared.Tagline()` into the page 
 `platforms: [web, ios, android]`. The two composition roots (`apps/*/cmd/*/main.go` and
 `config.go`) and the `orders` client in `apps/web` were brought up to date by hand when the
 templates gained the `Env` external (ADR 0006). `apps/api/project.yaml` serves the api on port 8081, where the
-web app's `orders` pages call it.
+web app's `orders` pages call it. When modules became inferable (ADR 0007), `apps/api/greetings`
+lost its `module.go` and its field-assigning constructors: `garmi g wire` now writes its
+`module_gen.go` and `new_gen.go`, and `//go:expose` on `Service` exports it. The other features
+keep hand-written `module.go` files, so the example shows both styles; the web layouts also
+dropped their default `ssr: true`.
 
 ```sh
 garmi new hello --garmi-path ../..        # run from examples/

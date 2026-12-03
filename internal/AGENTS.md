@@ -6,6 +6,8 @@
   `Err…NotInstalled` error with an install hint. Never fake output. Build outputs must be
   deterministic, which is why go-build uses `-trimpath -buildvcs=false`, so that
   `garmi cache verify` stays clean.
+- `modinfer/`: infers a feature's `ModuleDef` and field-assigning constructors (ADR 0007) for
+  `garmi g wire` and `garmi lint boundaries`. Both must agree, so change it only with golden tests.
 - `generators/`: templates live in `internal/templates/files` (embedded). Generated Go must
   compile, and the generator tests build it. The framework import path is the `GarmiModule`
   constant.
