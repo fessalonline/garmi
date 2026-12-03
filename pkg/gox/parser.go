@@ -105,7 +105,7 @@ var delims = []delim{
 
 // Parse parses a .gox file. name is used in error messages.
 func Parse(name string, src []byte) (*Document, error) {
-	fm, bodyOffset, bodyLine, err := ParseFrontmatter(name, src)
+	fm, bodyOffset, bodyLine, keys, err := parseFrontmatter(name, src)
 	if err != nil {
 		return nil, err
 	}
@@ -121,11 +121,17 @@ func Parse(name string, src []byte) (*Document, error) {
 	if err := p.run(); err != nil {
 		return nil, err
 	}
+	// A <script lang="ts"> block implies "script: ts" unless the frontmatter
+	// says otherwise.
 	for _, s := range doc.Segments {
-		if s.Kind == SegScript && fm.Script != ScriptTS {
-			return nil, &Error{File: name, Line: s.Line, Col: s.Col,
-				Msg: `<script lang="ts"> block requires "script: ts" in the frontmatter`}
+		if s.Kind != SegScript || doc.Frontmatter.Script == ScriptTS {
+			continue
 		}
+		if keys["script"] {
+			return nil, &Error{File: name, Line: s.Line, Col: s.Col,
+				Msg: `<script lang="ts"> block conflicts with "script: go" in the frontmatter (remove the script key, or set it to ts)`}
+		}
+		doc.Frontmatter.Script = ScriptTS
 	}
 	return doc, nil
 }

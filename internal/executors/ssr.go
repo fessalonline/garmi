@@ -91,6 +91,10 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 	if err != nil {
 		return err
 	}
+	hasLayout := func(name string) bool { _, ok := layoutByName[name]; return ok }
+	for rel, d := range pages {
+		d.ApplyDefaultLayout(rel, hasLayout)
+	}
 	if len(pages) == 0 {
 		return fmt.Errorf("ssr-build: no .gox pages under %s/%s", t.Project.Rel, pagesDir)
 	}

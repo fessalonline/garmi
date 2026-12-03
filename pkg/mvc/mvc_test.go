@@ -45,7 +45,7 @@ func TestLoadRegisterAndRender(t *testing.T) {
 	}))
 	for target, want := range map[string]string{
 		"/":         "<html><title>Home &amp; co</title><h1>Home &amp; co</h1></html>",
-		"/users/42": "<p>user 42</p>",
+		"/users/42": "<html><title>Home &amp; co</title><p>user 42</p></html>", // no layout key: main by default
 	} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest("GET", target, nil))
@@ -94,7 +94,7 @@ func viewFS() fstest.MapFS {
 		"pages/index.gox":         {Data: []byte("<p>home</p>")},
 		"views/products/show.gox": {Data: []byte("---\nlayout: main\n---\n<h1>{{ product.Name }}</h1>")},
 		"views/products/list.gox": {Data: []byte("{% for _, p := range products %}<li>{{ p.ID }}</li>{% end %}")},
-		"views/plain.gox":         {Data: []byte("<p>plain {{ title }}</p>")},
+		"views/plain.gox":         {Data: []byte("---\nlayout: none\n---\n<p>plain {{ title }}</p>")},
 	}
 }
 
@@ -122,9 +122,9 @@ func TestRenderViews(t *testing.T) {
 		wantBody   string
 	}{
 		{"typed view model with layout", "products/show", 200, map[string]any{"product": product{1, "Lamp"}}, 200, "<title>Shop</title><main><h1>Lamp</h1></main>"},
-		{"slice", "products/list", 200, map[string]any{"products": []product{{1, "a"}, {2, "b"}}}, 200, "<li>1</li><li>2</li>"},
+		{"slice, default layout", "products/list", 200, map[string]any{"products": []product{{1, "a"}, {2, "b"}}}, 200, "<title>Shop</title><main><li>1</li><li>2</li></main>"},
 		{"status is kept", "products/show", http.StatusUnprocessableEntity, map[string]any{"product": product{2, "x"}}, 422, "<title>Shop</title><main><h1>x</h1></main>"},
-		{"controller vars override ViewData", "plain", 200, map[string]any{"title": "Own"}, 200, "<p>plain Own</p>"},
+		{"controller vars override ViewData, layout: none", "plain", 200, map[string]any{"title": "Own"}, 200, "<p>plain Own</p>"},
 		{"unknown view", "products/missing", 200, nil, 500, "internal server error\n"},
 	}
 	for _, tc := range tests {

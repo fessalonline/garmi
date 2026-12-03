@@ -198,11 +198,11 @@ A `.gox` file is YAML frontmatter followed by an HTML body interleaved with temp
 
 ```gox
 ---
-script: go          # go (default) | ts (opt-in, slower)
+script: go          # go (default) | ts (opt-in, slower; implied by a <script lang="ts"> block)
 engine: scriggo     # scriggo (default) | quicktemplate | templ
 ssr: true           # render on the server (default true)
 wasm: counter       # optional island name (identifier)
-layout: main        # optional layout name
+layout: main        # layout name, or none (default: the folder's layout, then main)
 platforms: [web]    # web (default) | ios | android  — mobile apps load only pages listing their platform
 ---
 <h1>{{ title }}</h1>
@@ -214,10 +214,16 @@ platforms: [web]    # web (default) | ios | android  — mobile apps load only p
 Segments: `{% … %}` is a **statement**, `{{ … }}` is an **expression**, `{# … #}` is a
 **comment**, everything else is **text**. The parser records line/column for every segment so
 diagnostics map back to the `.gox` source. Missing frontmatter fields take their defaults; unknown
-keys are errors.
+keys are errors. Generators write only keys that differ from the defaults, so most pages have no
+frontmatter at all (ADR 0007).
 
 **Layouts** are `.gox` files too. A page with `layout: main` renders inside `layouts/main.gox`,
-which places the page with `{{ Content() }}`.
+which places the page with `{{ Content() }}`. A page with no `layout` key uses the layout that
+matches its folder, walking up (`pages/admin/reports/q1.gox` tries `layouts/admin/reports.gox`,
+then `layouts/admin.gox`), then `layouts/main.gox` if it exists; views under `views/` resolve the
+same way. `layout: none` opts out. Layouts themselves, and `quicktemplate`/`templ` pages (whose
+layouts the `ssr-build` executor composes), get no default. A `<script lang="ts">` block implies
+`script: ts`; it conflicts with an explicit `script: go`.
 
 | Engine | Mode | When to use |
 |---|---|---|

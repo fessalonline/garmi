@@ -140,6 +140,10 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 	if err != nil {
 		return nil, err
 	}
+	hasLayout := func(name string) bool { _, ok := byName[name]; return ok }
+	for rel, d := range pages {
+		d.ApplyDefaultLayout(rel, hasLayout)
+	}
 	if opts.Layout != "" {
 		if _, ok := byName[opts.Layout]; !ok {
 			return nil, fmt.Errorf("mvc: layout %q not found in %s", opts.Layout, opts.LayoutsDir)
@@ -233,11 +237,13 @@ func (v *Views) loadViews(layouts map[string]*gox.Document) error {
 		engines[dir] = e
 		return e
 	}
+	hasLayout := func(name string) bool { _, ok := layouts[name]; return ok }
 	for _, rel := range sortedKeys(docs) {
 		d := docs[rel]
 		if d.Frontmatter.Script == gox.ScriptTS {
 			return fmt.Errorf("mvc: view %s: `script: ts` is supported for pages only", rel)
 		}
+		d.ApplyDefaultLayout(rel, hasLayout)
 		dir := ""
 		for sd := range sets {
 			if strings.HasPrefix(rel, sd+"/") && len(sd) > len(dir) {

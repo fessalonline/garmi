@@ -55,8 +55,12 @@ type Frontmatter struct {
 	SSR bool
 	// WASM names the island this page hydrates, if any. Must be an identifier.
 	WASM string
-	// Layout names the layout the page renders inside, if any.
+	// Layout names the layout the page renders inside. When the key is
+	// absent, loaders fill it in with ApplyDefaultLayout.
 	Layout string
+	// NoLayout is set by "layout: none": the page renders without a layout,
+	// and no default is applied.
+	NoLayout bool
 	// Platforms lists the targets this page ships to. Defaults to [web].
 	Platforms []Platform
 }
@@ -101,10 +105,17 @@ const fence = "---"
 // is the body. bodyOffset is the byte offset of the body in src and bodyLine
 // its 1-based line number.
 func ParseFrontmatter(file string, src []byte) (fm Frontmatter, bodyOffset, bodyLine int, err error) {
+	fm, bodyOffset, bodyLine, _, err = parseFrontmatter(file, src)
+	return fm, bodyOffset, bodyLine, err
+}
+
+// parseFrontmatter is ParseFrontmatter that also returns the keys present.
+func parseFrontmatter(file string, src []byte) (fm Frontmatter, bodyOffset, bodyLine int, keys map[string]bool, err error) {
 	fm = DefaultFrontmatter()
+	keys = map[string]bool{}
 	first, rest, _ := cutLine(src)
 	if string(trimCR(first)) != fence {
-		return fm, 0, 1, nil
+		return fm, 0, 1, keys, nil
 	}
 	// Find the closing fence.
 	offset := len(src) - len(rest)
@@ -118,13 +129,13 @@ func ParseFrontmatter(file string, src []byte) (fm Frontmatter, bodyOffset, body
 			if !more {
 				bodyOffset = len(src)
 			}
-			if err := decodeFrontmatter(file, yamlSrc, &fm); err != nil {
-				return fm, 0, 0, err
+			if err := decodeFrontmatter(file, yamlSrc, &fm, keys); err != nil {
+				return fm, 0, 0, keys, err
 			}
-			return fm, bodyOffset, line + 1, nil
+			return fm, bodyOffset, line + 1, keys, nil
 		}
 		if !more {
-			return fm, 0, 0, &Error{File: file, Line: 1, Col: 1, Msg: "frontmatter opened with --- but never closed"}
+			return fm, 0, 0, keys, &Error{File: file, Line: 1, Col: 1, Msg: "frontmatter opened with --- but never closed"}
 		}
 		offset = len(src) - len(r)
 		line++
@@ -133,7 +144,7 @@ func ParseFrontmatter(file string, src []byte) (fm Frontmatter, bodyOffset, body
 
 // decodeFrontmatter parses the YAML block. YAML line numbers are relative to
 // the block, which starts on line 2 of the file.
-func decodeFrontmatter(file string, src []byte, fm *Frontmatter) error {
+func decodeFrontmatter(file string, src []byte, fm *Frontmatter, keys map[string]bool) error {
 	if len(bytes.TrimSpace(src)) == 0 {
 		return nil
 	}
@@ -159,6 +170,7 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter) error {
 			return at(k, "duplicate frontmatter key %q", key)
 		}
 		seen[key] = true
+		keys[key] = true
 		switch key {
 		case "script":
 			s, err := scalar(v)
@@ -186,8 +198,12 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter) error {
 			fm.WASM = s
 		case "layout":
 			s, err := scalar(v)
+			if err == nil && s == "none" {
+				fm.NoLayout = true
+				continue
+			}
 			if err != nil || !isLayoutName(s) {
-				return at(v, "layout must be a name like \"main\" or \"admin/base\", got %q", v.Value)
+				return at(v, "layout must be a name like \"main\" or \"admin/base\", or none; got %q", v.Value)
 			}
 			fm.Layout = s
 		case "platforms":

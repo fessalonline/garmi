@@ -79,6 +79,14 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 			layouts[rel] = d
 		}
 	}
+	hasLayout := func(name string) bool { _, ok := layouts[name]; return ok }
+	for f, d := range docs {
+		for _, sub := range []string{t.Option("pages", "pages"), t.Option("views", "views")} {
+			if rel, ok := cutDir(f, sub); ok {
+				d.ApplyDefaultLayout(rel+".gox", hasLayout)
+			}
+		}
+	}
 	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: layouts})
 	for _, f := range sortedKeys(docs) {
 		d := docs[f]

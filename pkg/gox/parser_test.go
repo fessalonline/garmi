@@ -74,10 +74,30 @@ func TestParseTypeScriptBlocks(t *testing.T) {
 	assert.Equal(t, "<div>{{ a }}</div>\n\n\n\n<p>after</p>\n", doc.TemplateSource(), "TS removed, newlines kept")
 }
 
-func TestParseTypeScriptRequiresScriptTS(t *testing.T) {
-	_, err := Parse("p.gox", []byte("<p>x</p>\n<script lang='ts'>let a = 1</script>"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), `p.gox:2:1: <script lang="ts"> block requires "script: ts"`)
+func TestParseTypeScriptBlockImpliesScriptTS(t *testing.T) {
+	tests := []struct {
+		name, src  string
+		wantScript Script
+		wantErr    string
+	}{
+		{"inferred", "<p>x</p>\n<script lang='ts'>let a = 1</script>", ScriptTS, ""},
+		{"explicit ts", "---\nscript: ts\n---\n<script lang='ts'>let a = 1</script>", ScriptTS, ""},
+		{"no block stays go", "<p>x</p>", ScriptGo, ""},
+		{"explicit go conflicts", "---\nscript: go\n---\n<p>x</p>\n<script lang='ts'>let a = 1</script>", "",
+			`p.gox:5:1: <script lang="ts"> block conflicts with "script: go"`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := Parse("p.gox", []byte(tc.src))
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantScript, doc.Frontmatter.Script)
+		})
+	}
 }
 
 func TestPlainScriptTagIsText(t *testing.T) {
