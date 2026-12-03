@@ -1,0 +1,48 @@
+package [[ .Pkg ]]
+
+import (
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+)
+
+// [[ .Type ]] is middleware that turns a panic in a handler into a logged
+// 500 response instead of a dropped connection. Attach it app-wide, first,
+// with router.Use(container.[[ .Field ]].Wrap) in the composition root, or to
+// a controller or one route with a `//go:use [[ .Type ]]` comment.
+type [[ .Type ]] struct {
+	log *slog.Logger
+}
+
+// New[[ .Type ]] returns the [[ .Name ]] middleware.
+func New[[ .Type ]](log *slog.Logger) *[[ .Type ]] {
+	return &[[ .Type ]]{log: log}
+}
+
+// Wrap implements routing.Middleware.
+func (m *[[ .Type ]]) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if v == http.ErrAbortHandler {
+				panic(v) // net/http's signal to abort the response; not an error.
+			}
+			m.log.Error("panic serving request", "method", r.Method, "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
+[[- if eq .Flavour "api" ]]
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"Internal Server Error"}` + "\n"))
+[[- else if eq .Flavour "web" ]]
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte("<!doctype html><title>Error</title><h1>Something went wrong.</h1>\n"))
+[[- else ]]
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+[[- end ]]
+		}()
+		next.ServeHTTP(w, r)
+	})
+}

@@ -1,0 +1,46 @@
+package [[ .Pkg ]]
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+)
+
+// [[ .Type ]] is middleware that runs code before and after every request it
+// wraps; by default it logs the method, path, status and duration. Attach it
+// app-wide with router.Use(container.[[ .Field ]].Wrap) in the composition
+// root, or to a controller or one route with a `//go:use [[ .Type ]]` comment.
+type [[ .Type ]] struct {
+	log *slog.Logger
+}
+
+// New[[ .Type ]] returns the [[ .Name ]] middleware.
+func New[[ .Type ]](log *slog.Logger) *[[ .Type ]] {
+	return &[[ .Type ]]{log: log}
+}
+
+// Wrap implements routing.Middleware.
+func (m *[[ .Type ]]) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		// Before the handler: inspect or annotate the request here.
+		sw := &[[ .Lower ]]Writer{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sw, r)
+		// After the handler.
+		m.log.Info("[[ .Name ]]", "method", r.Method, "path", r.URL.Path, "status", sw.status, "duration", time.Since(start))
+	})
+}
+
+// [[ .Lower ]]Writer records the status code the handler writes.
+type [[ .Lower ]]Writer struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *[[ .Lower ]]Writer) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets http.ResponseController reach the underlying writer.
+func (w *[[ .Lower ]]Writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }

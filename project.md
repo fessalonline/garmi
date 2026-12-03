@@ -146,6 +146,15 @@ ways:
   entry resolves to an external, `Container` keeps `Externals` in an unexported `ext` field.
   The order is app-wide, then controller, then method, each as written.
 
+`garmi g middleware <name> -p <app> -m <module> [--template basic|guard|recover]` writes the
+type, its constructor (added to `Providers`) and a test, then runs `garmi g wire`. `basic`
+(NestJS's interceptor) logs around the handler. `guard` (NestJS's guard) adds a
+`<Name>Policy` port and a deny-all adapter; `ErrUnauthenticated` answers 401 and `ErrForbidden`
+403 with a JSON body in api apps, and in web apps an unauthenticated browser is redirected to
+`/login` with 303 while a forbidden one gets a 403 page. `recover` (NestJS's exception filter)
+logs a panic with its stack and answers 500. Library modules get plain-text answers; mobile
+apps are refused.
+
 Rationale: reflection-based containers (Nest, Spring, `dig` used as a resolver) move wiring
 errors to startup, hide the dependency graph from tooling, and cost latency on boot. Explicit
 constructors keep the graph greppable, refactorable by `gopls`, and verifiable by the
@@ -431,6 +440,7 @@ are skipped.
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
+| `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
 | `garmi g resource <n> -p <app> [--web <web-app>]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
 | `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |

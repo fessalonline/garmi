@@ -44,6 +44,11 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			moduleFlag(c, o)
 		}},
+		"middleware": {"middleware <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			moduleFlag(c, o)
+			c.Flags().StringVar(&o.Template, "template", "basic", "basic (code before and after the handler), guard (a policy port; 401/403 or a login redirect) or recover (panics become a logged 500)")
+		}},
 		"page": {"page <path>", cobra.ExactArgs(1), projectFlag},
 		"repository": {"repository <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)

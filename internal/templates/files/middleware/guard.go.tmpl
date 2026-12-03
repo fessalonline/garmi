@@ -1,0 +1,98 @@
+package [[ .Pkg ]]
+
+import (
+[[- if eq .Flavour "api" ]]
+	"encoding/json"
+[[- end ]]
+	"errors"
+	"net/http"
+[[- if eq .Flavour "web" ]]
+	"net/url"
+[[- end ]]
+)
+
+// [[ .Type ]]Policy decides whether a request may go on. Allow returns nil to
+// let it through, ErrUnauthenticated when the caller is not signed in, or
+// ErrForbidden when the caller may not do this. It is a port: replace
+// NewDeny[[ .Type ]]Policy in this module's Providers with a real adapter.
+type [[ .Type ]]Policy interface {
+	Allow(r *http.Request) error
+}
+[[ if or .DeclareUnauthenticated .DeclareForbidden ]]
+var (
+[[- if .DeclareUnauthenticated ]]
+	// ErrUnauthenticated means the caller is not signed in.
+	ErrUnauthenticated = errors.New("unauthenticated")
+[[- end ]]
+[[- if .DeclareForbidden ]]
+	// ErrForbidden means the caller is signed in but may not do this.
+	ErrForbidden = errors.New("forbidden")
+[[- end ]]
+)
+[[ end ]]
+// deny[[ .Type ]]Policy refuses every request, so that the generated guard is
+// safe until a real policy replaces it.
+type deny[[ .Type ]]Policy struct{}
+
+// NewDeny[[ .Type ]]Policy returns a [[ .Type ]]Policy that refuses every request.
+func NewDeny[[ .Type ]]Policy() [[ .Type ]]Policy { return deny[[ .Type ]]Policy{} }
+
+func (deny[[ .Type ]]Policy) Allow(*http.Request) error { return ErrUnauthenticated }
+[[ if eq .Flavour "web" ]]
+// [[ .Type ]]LoginPath is where [[ .Type ]] sends browsers that are not signed in.
+const [[ .Type ]]LoginPath = "/login"
+[[ end ]]
+// [[ .Type ]] is middleware that lets a request through only when its policy
+// allows it. Attach it app-wide with router.Use(container.[[ .Field ]].Wrap)
+// in the composition root, or to a controller or one route with a
+// `//go:use [[ .Type ]]` comment.
+type [[ .Type ]] struct {
+	policy [[ .Type ]]Policy
+}
+
+// New[[ .Type ]] returns the [[ .Name ]] guard.
+func New[[ .Type ]](policy [[ .Type ]]Policy) *[[ .Type ]] {
+	return &[[ .Type ]]{policy: policy}
+}
+
+// Wrap implements routing.Middleware.
+func (g *[[ .Type ]]) Wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := g.policy.Allow(r)
+		switch {
+		case err == nil:
+			next.ServeHTTP(w, r)
+[[- if eq .Flavour "web" ]]
+		case errors.Is(err, ErrUnauthenticated):
+			// 303 sends the browser to the login page with a GET, whatever the method.
+			http.Redirect(w, r, [[ .Type ]]LoginPath+"?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		case errors.Is(err, ErrForbidden):
+			http.Error(w, "You are not allowed to do this.", http.StatusForbidden)
+		default:
+			http.Error(w, "Something went wrong.", http.StatusInternalServerError)
+[[- else if eq .Flavour "api" ]]
+		case errors.Is(err, ErrUnauthenticated):
+			g.refuse(w, http.StatusUnauthorized)
+		case errors.Is(err, ErrForbidden):
+			g.refuse(w, http.StatusForbidden)
+		default:
+			g.refuse(w, http.StatusInternalServerError)
+[[- else ]]
+		case errors.Is(err, ErrUnauthenticated):
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		case errors.Is(err, ErrForbidden):
+			http.Error(w, http.StatusText(http.StatusForbidden), http.StatusForbidden)
+		default:
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+[[- end ]]
+		}
+	})
+}
+[[ if eq .Flavour "api" ]]
+// refuse writes a JSON error body: {"error": "Unauthorized"}.
+func (g *[[ .Type ]]) refuse(w http.ResponseWriter, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": http.StatusText(status)})
+}
+[[ end ]]

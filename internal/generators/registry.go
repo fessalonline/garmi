@@ -52,6 +52,7 @@ type Options struct {
 	From           string // migrate: nestjs | express | nextjs
 	Source         string // migrate: source directory
 	Bridge         string // interop-flutter: bridge kind (ffi)
+	Template       string // middleware: basic | guard | recover
 }
 
 // Op is one file operation. Paths are slash-separated, relative to Root.
@@ -338,6 +339,19 @@ func validName(s string) error {
 
 func readFile(root, rel string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+}
+
+// readDir lists the entry names of a directory relative to root.
+func readDir(root, rel string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out, nil
 }
 
 func exists(root, rel string) bool {

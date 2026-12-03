@@ -1,0 +1,52 @@
+package [[ .Pkg ]]
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+// [[ .Lower ]]PolicyFunc adapts a function to [[ .Type ]]Policy in tests.
+type [[ .Lower ]]PolicyFunc func(*http.Request) error
+
+func (f [[ .Lower ]]PolicyFunc) Allow(r *http.Request) error { return f(r) }
+
+func Test[[ .Type ]](t *testing.T) {
+	tests := []struct {
+		name       string
+		policy     [[ .Type ]]Policy
+		wantStatus int
+	}{
+		{"allowed", [[ .Lower ]]PolicyFunc(func(*http.Request) error { return nil }), http.StatusTeapot},
+[[- if eq .Flavour "web" ]]
+		{"not signed in", [[ .Lower ]]PolicyFunc(func(*http.Request) error { return ErrUnauthenticated }), http.StatusSeeOther},
+[[- else ]]
+		{"not signed in", [[ .Lower ]]PolicyFunc(func(*http.Request) error { return ErrUnauthenticated }), http.StatusUnauthorized},
+[[- end ]]
+		{"forbidden", [[ .Lower ]]PolicyFunc(func(*http.Request) error { return ErrForbidden }), http.StatusForbidden},
+		{"policy failure", [[ .Lower ]]PolicyFunc(func(*http.Request) error { return errors.New("store down") }), http.StatusInternalServerError},
+[[- if eq .Flavour "web" ]]
+		{"default policy denies", NewDeny[[ .Type ]]Policy(), http.StatusSeeOther},
+[[- else ]]
+		{"default policy denies", NewDeny[[ .Type ]]Policy(), http.StatusUnauthorized},
+[[- end ]]
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New[[ .Type ]](tc.policy).Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusTeapot)
+			}))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/orders?x=1", nil))
+			if w.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", w.Code, tc.wantStatus)
+			}
+[[- if eq .Flavour "web" ]]
+			if w.Code == http.StatusSeeOther && w.Header().Get("Location") != [[ .Type ]]LoginPath+"?next=%2Forders%3Fx%3D1" {
+				t.Fatalf("Location = %q", w.Header().Get("Location"))
+			}
+[[- end ]]
+		})
+	}
+}
