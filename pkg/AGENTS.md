@@ -6,8 +6,9 @@ breaking change.
 - `pkg/` must never import `internal/`. `pkg/platform` must never import a feature.
 - `modkit`: `ModuleDef{Imports, Providers, Controllers, Exports}`. Use fx only in `lifecycle.go`,
   for `modkit.Hook{OnStart, OnStop}`.
-- `routing`: `net/http` ServeMux. Routes come from `//go:route METHOD /path/:param` tags,
-  registered by generated code, with no reflection on requests.
+- `routing`: `net/http` ServeMux. Routes come from `//go:route METHOD /path/:param` tags, and
+  their middleware from `//go:use Type` on the controller type or method. Generated code
+  registers both, with no reflection on requests.
 - `uow`: repositories take a `uow.Session` argument. No ambient or proxy transactions.
 - `mvc`: `.gox` pages become routes with streaming SSR. `mobile`: device `Capabilities` (callers
   handle `ErrCapabilityNotAvailable`), with build-tagged `ios.go`, `android.go` and `desktop.go`.

@@ -15,6 +15,24 @@ import (
 // TagPrefix is the comment directive that declares a route on a controller method.
 const TagPrefix = "//go:route"
 
+// UsePrefix is the comment directive that attaches middleware to every route
+// of a controller (on its type) or to one route (on a //go:route method):
+//
+//	//go:use Guard auth.RateLimit
+//
+// Each entry names a provider type, unqualified for the controller's own
+// module or package-qualified for another module's export. `garmi g wire`
+// resolves it and wraps the route with the provider's Wrap method.
+const UsePrefix = "//go:use"
+
+// UseSpec is one middleware entry of a //go:use directive.
+type UseSpec struct {
+	// Name is the entry as written: "Guard" or "auth.Guard".
+	Name string
+	// Pos is the position of the directive.
+	Pos token.Position
+}
+
 // RouteSpec is one `//go:route METHOD /path` declaration found in source.
 type RouteSpec struct {
 	// Receiver is the controller type name without pointer, e.g. "UserController".
@@ -27,6 +45,9 @@ type RouteSpec struct {
 	Path string
 	// Params are the path parameter names in order, e.g. ["id"].
 	Params []string
+	// Use lists the route's middleware in the order it wraps the handler:
+	// the controller type's //go:use entries, then the method's.
+	Use []UseSpec
 	// Pos is the position of the tag comment.
 	Pos token.Position
 }
@@ -55,7 +76,8 @@ func ParseFile(fset *token.FileSet, filename string, src any) ([]RouteSpec, erro
 	if err != nil {
 		return nil, err
 	}
-	specs, errs := collect(fset, f)
+	specs, typeUses, errs := collect(fset, f)
+	specs = mergeTypeUses(specs, typeUses)
 	errs = append(errs, duplicates(specs)...)
 	return specs, errors.Join(errs...)
 }
@@ -71,6 +93,7 @@ func ParseDir(dir string) ([]RouteSpec, error) {
 	fset := token.NewFileSet()
 	var specs []RouteSpec
 	var errs []error
+	typeUses := map[string][]UseSpec{}
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
@@ -81,52 +104,147 @@ func ParseDir(dir string) ([]RouteSpec, error) {
 			errs = append(errs, err)
 			continue
 		}
-		s, e := collect(fset, f)
+		s, tu, e := collect(fset, f)
 		specs = append(specs, s...)
+		for k, v := range tu {
+			typeUses[k] = append(typeUses[k], v...)
+		}
 		errs = append(errs, e...)
 	}
+	specs = mergeTypeUses(specs, typeUses)
 	errs = append(errs, duplicates(specs)...)
 	return specs, errors.Join(errs...)
 }
 
-func collect(fset *token.FileSet, f *ast.File) ([]RouteSpec, []error) {
+// collect returns the routes declared in f, the //go:use entries on type
+// declarations (by type name) and every problem found.
+func collect(fset *token.FileSet, f *ast.File) ([]RouteSpec, map[string][]UseSpec, []error) {
 	var specs []RouteSpec
 	var errs []error
+	typeUses := map[string][]UseSpec{}
 	attached := map[*ast.Comment]bool{}
 
 	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Doc == nil {
-			continue
-		}
-		for _, c := range fn.Doc.List {
-			if !isTag(c.Text) {
+		switch d := decl.(type) {
+		case *ast.GenDecl:
+			if d.Tok != token.TYPE {
 				continue
 			}
-			attached[c] = true
-			pos := fset.Position(c.Slash)
-			if fn.Recv == nil || len(fn.Recv.List) == 0 {
-				errs = append(errs, &TagError{pos, fmt.Sprintf("%s on function %s: route tags must be on controller methods", TagPrefix, fn.Name.Name)})
+			for _, sp := range d.Specs {
+				ts := sp.(*ast.TypeSpec)
+				docs := []*ast.CommentGroup{ts.Doc}
+				if d.Lparen == token.NoPos {
+					docs = append(docs, d.Doc)
+				}
+				for _, doc := range docs {
+					if doc == nil {
+						continue
+					}
+					for _, c := range doc.List {
+						if !isUse(c.Text) {
+							continue
+						}
+						attached[c] = true
+						u, err := parseUse(c.Text, fset.Position(c.Slash))
+						if err != nil {
+							errs = append(errs, err)
+							continue
+						}
+						typeUses[ts.Name.Name] = append(typeUses[ts.Name.Name], u...)
+					}
+				}
+			}
+		case *ast.FuncDecl:
+			if d.Doc == nil {
 				continue
 			}
-			spec, err := parseTag(c.Text, pos)
-			if err != nil {
-				errs = append(errs, err)
-				continue
+			var uses []UseSpec
+			var useErrs []error
+			var routes []RouteSpec
+			var firstUse *ast.Comment
+			for _, c := range d.Doc.List {
+				switch {
+				case isUse(c.Text):
+					attached[c] = true
+					if firstUse == nil {
+						firstUse = c
+					}
+					u, err := parseUse(c.Text, fset.Position(c.Slash))
+					if err != nil {
+						useErrs = append(useErrs, err)
+						continue
+					}
+					uses = append(uses, u...)
+				case isTag(c.Text):
+					attached[c] = true
+					pos := fset.Position(c.Slash)
+					if d.Recv == nil || len(d.Recv.List) == 0 {
+						errs = append(errs, &TagError{pos, fmt.Sprintf("%s on function %s: route tags must be on controller methods", TagPrefix, d.Name.Name)})
+						continue
+					}
+					spec, err := parseTag(c.Text, pos)
+					if err != nil {
+						errs = append(errs, err)
+						continue
+					}
+					spec.Receiver = receiverName(d.Recv.List[0].Type)
+					spec.Method = d.Name.Name
+					routes = append(routes, spec)
+				}
 			}
-			spec.Receiver = receiverName(fn.Recv.List[0].Type)
-			spec.Method = fn.Name.Name
-			specs = append(specs, spec)
+			errs = append(errs, useErrs...)
+			if firstUse != nil && len(routes) == 0 {
+				errs = append(errs, &TagError{fset.Position(firstUse.Slash), fmt.Sprintf("%s on %s: put it on a controller type or on a method with a %s tag", UsePrefix, d.Name.Name, TagPrefix)})
+			}
+			for i := range routes {
+				routes[i].Use = append(routes[i].Use, uses...)
+			}
+			specs = append(specs, routes...)
 		}
 	}
 	for _, cg := range f.Comments {
 		for _, c := range cg.List {
-			if isTag(c.Text) && !attached[c] {
+			switch {
+			case attached[c]:
+			case isTag(c.Text):
 				errs = append(errs, &TagError{fset.Position(c.Slash), TagPrefix + " is not attached to a method declaration"})
+			case isUse(c.Text):
+				errs = append(errs, &TagError{fset.Position(c.Slash), UsePrefix + " is not attached to a controller type or a route method"})
 			}
 		}
 	}
-	return specs, errs
+	return specs, typeUses, errs
+}
+
+// mergeTypeUses puts each receiver type's //go:use entries before the
+// method's own.
+func mergeTypeUses(specs []RouteSpec, typeUses map[string][]UseSpec) []RouteSpec {
+	for i, s := range specs {
+		if tu := typeUses[s.Receiver]; len(tu) > 0 {
+			specs[i].Use = append(slices.Clone(tu), s.Use...)
+		}
+	}
+	return specs
+}
+
+func isUse(text string) bool {
+	return text == UsePrefix || strings.HasPrefix(text, UsePrefix+" ") || strings.HasPrefix(text, UsePrefix+"\t")
+}
+
+func parseUse(text string, pos token.Position) ([]UseSpec, error) {
+	fields := strings.Fields(strings.TrimPrefix(text, UsePrefix))
+	if len(fields) == 0 {
+		return nil, &TagError{pos, fmt.Sprintf("want %q, got %q", UsePrefix+" Type [pkg.Type ...]", text)}
+	}
+	var out []UseSpec
+	for _, f := range fields {
+		pkg, name, qualified := strings.Cut(f, ".")
+		if !isIdent(pkg) || (qualified && !isIdent(name)) {
+			return nil, &TagError{pos, fmt.Sprintf("%s entry %q: want a type name such as Guard or auth.Guard", UsePrefix, f)}
+		}
+		out = append(out, UseSpec{Name: f, Pos: pos})
+	}
+	return out, nil
 }
 
 func isTag(text string) bool {

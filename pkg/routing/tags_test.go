@@ -29,6 +29,34 @@ func TestParseDir(t *testing.T) {
 	assert.Equal(t, 12, show.Pos.Line)
 }
 
+func TestParseDirUse(t *testing.T) {
+	specs, err := ParseDir("testdata/use")
+	require.NoError(t, err)
+	names := func(us []UseSpec) []string {
+		var out []string
+		for _, u := range us {
+			out = append(out, u.Name)
+		}
+		return out
+	}
+	tests := []struct {
+		method string
+		want   []string
+	}{
+		{"List", []string{"Guard", "auth.RateLimit"}},
+		{"Create", []string{"Guard", "auth.RateLimit", "Audit", "Timing"}},
+		{"Show", nil},
+	}
+	require.Len(t, specs, len(tests))
+	for i, tc := range tests {
+		t.Run(tc.method, func(t *testing.T) {
+			assert.Equal(t, tc.method, specs[i].Method)
+			assert.Equal(t, tc.want, names(specs[i].Use), "type-level entries come first, across files")
+		})
+	}
+	assert.Equal(t, 5, specs[1].Use[2].Pos.Line)
+}
+
 func TestParseFileErrors(t *testing.T) {
 	tests := []struct {
 		name string
@@ -91,6 +119,38 @@ func (C) A() {}
 //go:route GET /u/:name
 func (*C) B() {}`,
 			want: []string{"x.go:5:1:", "duplicate route GET /u/:name (C.B) conflicts with C.A at x.go:3:1"},
+		},
+		{
+			name: "use without entries",
+			src: `package p
+//go:use
+type C struct{}`,
+			want: []string{"x.go:2:1:", `want "//go:use Type [pkg.Type ...]"`},
+		},
+		{
+			name: "use with a bad entry",
+			src: `package p
+type C struct{}
+//go:use auth.Guard.Wrap
+//go:route GET /x
+func (C) A() {}`,
+			want: []string{"x.go:3:1:", `entry "auth.Guard.Wrap"`},
+		},
+		{
+			name: "use on a method without a route",
+			src: `package p
+type C struct{}
+//go:use Guard
+func (C) A() {}`,
+			want: []string{"x.go:3:1:", "on a method with a //go:route tag"},
+		},
+		{
+			name: "use detached",
+			src: `package p
+//go:use Guard
+
+var x = 1`,
+			want: []string{"x.go:2:1:", "//go:use is not attached"},
 		},
 	}
 	for _, tt := range tests {
