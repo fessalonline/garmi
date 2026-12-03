@@ -1,0 +1,15 @@
+name: [[ .Name ]]
+kind: app
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./cmd/[[ .Name ]]
+  test: {}
+  typecheck: {}
+[[- if eq .Kind "web" ]]
+  ssr: {}
+[[- end ]]
+  serve:
+    executor: dev-serve
+    cache: false

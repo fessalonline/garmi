@@ -1,0 +1,6 @@
+go [[ .GoVersion ]]
+[[- if .GarmiPath ]]
+
+// Local checkout of the Garmi framework (garmi new --garmi-path).
+use [[ .GarmiPath ]]
+[[- end ]]

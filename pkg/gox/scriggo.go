@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/open2b/scriggo"
+	"github.com/open2b/scriggo/ast"
 	"github.com/open2b/scriggo/native"
 )
 
@@ -42,35 +43,10 @@ const (
 
 // Compile implements Engine.
 func (e *Scriggo) Compile(doc *Document) (Template, error) {
-	if err := checkEngine(doc, EngineScriggo); err != nil {
+	files, sources, err := e.files(doc)
+	if err != nil {
 		return nil, err
 	}
-	files := scriggo.Files{}
-	sources := map[string]source{}
-
-	page := doc.TemplateSource()
-	prefix := ""
-	if name := doc.Frontmatter.Layout; name != "" {
-		layout, ok := e.opts.Layouts[name]
-		if !ok {
-			return nil, &Error{File: doc.Name, Line: 1, Msg: fmt.Sprintf("unknown layout %q", name)}
-		}
-		if layout.Frontmatter.Layout != "" {
-			return nil, &Error{File: layout.Name, Line: 1, Msg: "nested layouts are not supported: a layout cannot declare a layout"}
-		}
-		if layout.Frontmatter.Script == ScriptTS {
-			return nil, fmt.Errorf("%s: %w", layout.Name, ErrTSRuntimeUnavailable)
-		}
-		lpath := scriggoLayoutDir + name + ".html"
-		files[lpath] = []byte(layout.TemplateSource())
-		sources[lpath] = source{doc: layout}
-		// Keep the wrapper on the first line so page line numbers are unchanged.
-		prefix = fmt.Sprintf(`{%% extends "/%s" %%}{%% macro Content %%}`, lpath)
-		page = prefix + page + "{% end macro %}"
-	}
-	files[scriggoPage] = []byte(page)
-	sources[scriggoPage] = source{doc: doc, firstLineShift: len(prefix)}
-
 	var opts *scriggo.BuildOptions
 	if len(e.opts.Globals) > 0 {
 		globals := make(native.Declarations, len(e.opts.Globals))
@@ -84,6 +60,59 @@ func (e *Scriggo) Compile(doc *Document) (Template, error) {
 		return nil, mapScriggoError(err, sources)
 	}
 	return &scriggoTemplate{t: t, name: doc.Name}, nil
+}
+
+// errChecked stops a Scriggo build after parsing and expansion.
+var errChecked = errors.New("gox: check complete")
+
+// Check parses doc and its layout with Scriggo's parser and resolves
+// extends/macros, stopping before type checking. Type checking needs the
+// globals the application declares, so it happens in Compile at startup;
+// Check is what the ssr-build executor runs at build time.
+func (e *Scriggo) Check(doc *Document) error {
+	files, sources, err := e.files(doc)
+	if err != nil {
+		return err
+	}
+	_, err = scriggo.BuildTemplate(files, scriggoPage, &scriggo.BuildOptions{
+		ExpandedTransformer: func(*ast.Tree) error { return errChecked },
+	})
+	if err == nil || errors.Is(err, errChecked) {
+		return nil
+	}
+	return mapScriggoError(err, sources)
+}
+
+func (e *Scriggo) files(doc *Document) (scriggo.Files, map[string]source, error) {
+	if err := checkEngine(doc, EngineScriggo); err != nil {
+		return nil, nil, err
+	}
+	files := scriggo.Files{}
+	sources := map[string]source{}
+
+	page := doc.TemplateSource()
+	prefix := ""
+	if name := doc.Frontmatter.Layout; name != "" {
+		layout, ok := e.opts.Layouts[name]
+		if !ok {
+			return nil, nil, &Error{File: doc.Name, Line: 1, Msg: fmt.Sprintf("unknown layout %q", name)}
+		}
+		if layout.Frontmatter.Layout != "" {
+			return nil, nil, &Error{File: layout.Name, Line: 1, Msg: "nested layouts are not supported: a layout cannot declare a layout"}
+		}
+		if layout.Frontmatter.Script == ScriptTS {
+			return nil, nil, fmt.Errorf("%s: %w", layout.Name, ErrTSRuntimeUnavailable)
+		}
+		lpath := scriggoLayoutDir + name + ".html"
+		files[lpath] = []byte(layout.TemplateSource())
+		sources[lpath] = source{doc: layout}
+		// Keep the wrapper on the first line so page line numbers are unchanged.
+		prefix = fmt.Sprintf(`{%% extends "/%s" %%}{%% macro Content %%}`, lpath)
+		page = prefix + page + "{% end macro %}"
+	}
+	files[scriggoPage] = []byte(page)
+	sources[scriggoPage] = source{doc: doc, firstLineShift: len(prefix)}
+	return files, sources, nil
 }
 
 type source struct {

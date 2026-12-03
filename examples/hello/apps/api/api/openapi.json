@@ -1,0 +1,59 @@
+{
+  "info": {
+    "title": "api",
+    "version": "0.0.0",
+    "x-generated-by": "garmi g wire"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/greetings": {
+      "get": {
+        "operationId": "GreetingsController.Index",
+        "tags": [
+          "greetings"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/users": {
+      "post": {
+        "operationId": "UsersController.Create",
+        "tags": [
+          "users"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "UsersController.Show",
+        "tags": [
+          "users"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    }
+  }
+}

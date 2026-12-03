@@ -1,0 +1,35 @@
+# Garmi workspace configuration. Go module membership lives in go.work.
+version: 1
+
+discovery:
+  - apps/*
+  - libs/*
+
+cache:
+  dir: .garmi/cache
+
+parallel: auto
+
+globalInputs:
+  - go.work
+  - garmi.yaml
+
+targetDefaults:
+  build:
+    executor: go-build
+    inputs: ["**/*.go", "go.mod", "**/*.gox", "**/*.sql"]
+    outputs: ["dist/*"]
+    dependsOn: ["^build"]
+  test:
+    executor: go-test
+    inputs: ["**/*.go", "go.mod", "**/testdata/**", "**/*.gox"]
+  ssr:
+    executor: ssr-build
+    inputs: ["pages/**", "layouts/**"]
+    outputs: ["dist/ssr/**"]
+  typecheck:
+    executor: typecheck
+    inputs: ["**/*.go", "**/*.gox", "**/*.ts", "go.mod"]
+  graphql:
+    executor: graphql-gen
+    inputs: ["**/*.graphql", "gqlgen.yml"]

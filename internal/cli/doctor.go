@@ -1,0 +1,21 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/mfessal/garmi/internal/doctor"
+)
+
+func newDoctorCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "doctor",
+		Short: "Check Go, TinyGo, gqlgen, Air, tsgo, codegen and AI tool installations",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !doctor.Print(out(cmd), doctor.Run(cmd.Context(), doctor.ExecProber{})) {
+				return failf("required tools are missing")
+			}
+			return nil
+		},
+	}
+}

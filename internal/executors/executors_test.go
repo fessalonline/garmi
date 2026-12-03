@@ -1,0 +1,154 @@
+package executors
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/mfessal/garmi/internal/scheduler"
+	"github.com/mfessal/garmi/internal/workspace"
+)
+
+func writeFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for p, c := range files {
+		abs := filepath.Join(dir, filepath.FromSlash(p))
+		require.NoError(t, os.MkdirAll(filepath.Dir(abs), 0o755))
+		require.NoError(t, os.WriteFile(abs, []byte(c), 0o644))
+	}
+	return dir
+}
+
+func task(dir string, opts map[string]any) *scheduler.Task {
+	return &scheduler.Task{
+		Project: &workspace.Project{Name: "web", Dir: dir, Rel: "apps/web"},
+		Name:    "x",
+		Config:  workspace.TaskConfig{Options: opts},
+	}
+}
+
+func TestSummarizeTestJSON(t *testing.T) {
+	stream := strings.Join([]string{
+		`{"Action":"run","Package":"a","Test":"TestOK"}`,
+		`{"Action":"pass","Package":"a","Test":"TestOK","Elapsed":0.01}`,
+		`{"Action":"pass","Package":"a","Elapsed":0.02}`,
+		`{"Action":"run","Package":"b","Test":"TestBad"}`,
+		`{"Action":"output","Package":"b","Test":"TestBad","Output":"    b_test.go:9: boom\n"}`,
+		`{"Action":"fail","Package":"b","Test":"TestBad","Elapsed":0.01}`,
+		`{"Action":"fail","Package":"b","Elapsed":0.03}`,
+		`{"Action":"skip","Package":"c"}`,
+		`not json is ignored`,
+	}, "\n")
+	sum := SummarizeTestJSON(strings.NewReader(stream))
+	assert.True(t, sum.Failed())
+	assert.Equal(t, []string{"b"}, sum.FailedPackages())
+	var out bytes.Buffer
+	sum.Write(&out)
+	assert.Contains(t, out.String(), "ok   a (1 tests)")
+	assert.Contains(t, out.String(), "FAIL b")
+	assert.Contains(t, out.String(), "b_test.go:9: boom")
+}
+
+func TestToolCommandFallsBackToPinnedGoRun(t *testing.T) {
+	orig := LookPath
+	t.Cleanup(func() { LookPath = orig })
+	notFound := func(string) (string, error) { return "", exec.ErrNotFound }
+
+	LookPath = func(name string) (string, error) {
+		if name == "go" {
+			return "/usr/bin/go", nil
+		}
+		return notFound(name)
+	}
+	argv, err := ToolGqlgen.Command()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"go", "run", "github.com/99designs/gqlgen@" + ToolGqlgen.Version}, argv)
+
+	LookPath = notFound
+	_, err = ToolTempl.Command()
+	assert.ErrorIs(t, err, ErrGoNotAvailable)
+	assert.Contains(t, err.Error(), "templ is not on PATH")
+}
+
+func TestUnavailableExecutorNamesThePhase(t *testing.T) {
+	reg := Default()
+	ex, err := reg.Get("dev-serve")
+	require.NoError(t, err)
+	_, err = ex.Prepare(context.Background(), task(t.TempDir(), nil))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Phase 3")
+}
+
+func TestSSRBuildWritesManifest(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"layouts/main.gox":     "<main>{{ Content() }}</main>\n",
+		"pages/index.gox":      "---\nlayout: main\n---\n<h1>Home</h1>\n",
+		"pages/users/[id].gox": "<p>user</p>\n",
+		"pages/qt.gox":         "---\nengine: quicktemplate\nssr: true\n---\n<p>{{ p.Name }}</p>\n",
+	})
+	// quicktemplate pages need qtc; make it unavailable so the error is the
+	// named one rather than a fake success.
+	orig := LookPath
+	t.Cleanup(func() { LookPath = orig })
+	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	var out bytes.Buffer
+	err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, ErrGoNotAvailable), err.Error())
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "pages/qt.gox")))
+	out.Reset()
+	require.NoError(t, SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out))
+	b, err := os.ReadFile(filepath.Join(dir, "dist/ssr/manifest.json"))
+	require.NoError(t, err)
+	var man Manifest
+	require.NoError(t, json.Unmarshal(b, &man))
+	assert.Equal(t, []string{"main"}, man.Layouts)
+	require.Len(t, man.Pages, 2)
+	assert.Equal(t, "/", man.Pages[0].Route)
+	assert.Equal(t, "/users/:id", man.Pages[1].Route)
+}
+
+func TestSSRBuildReportsTemplateErrors(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"pages/bad.gox": "{% if %}\n"})
+	err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &bytes.Buffer{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "pages/bad.gox")
+}
+
+func TestTypecheckTSBehindFlag(t *testing.T) {
+	dir := writeFiles(t, map[string]string{
+		"pages/x.gox": "---\nscript: ts\n---\n<p>x</p>\n<script lang=\"ts\">const n: number = 1</script>\n",
+		"web/app.ts":  "export const a = 1\n",
+	})
+	t.Setenv(TSFlagEnv, "")
+	var out bytes.Buffer
+	require.NoError(t, Typecheck{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out))
+	assert.Contains(t, out.String(), "typescript: skipped 1 <script lang=\"ts\"> block(s) in 1 page(s) and 1 .ts file(s)")
+
+	err := Typecheck{}.Execute(context.Background(), task(dir, map[string]any{"ts": true}), scheduler.Invocation{}, &bytes.Buffer{})
+	assert.ErrorIs(t, err, ErrTSTypecheckNotAvailable)
+}
+
+func TestFingerprintChangesWithContent(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"a.go": "package a", "dist/x": "ignored"})
+	pats := []string{"**", "!dist/**"}
+	f1, err := Fingerprint([]string{dir}, pats)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "dist/x"), []byte("changed"), 0o644))
+	f2, _ := Fingerprint([]string{dir}, pats)
+	assert.Equal(t, f1, f2, "excluded files do not count")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a // edit"), 0o644))
+	f3, _ := Fingerprint([]string{dir}, pats)
+	assert.NotEqual(t, f1, f3)
+}

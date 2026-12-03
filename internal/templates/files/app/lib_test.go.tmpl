@@ -1,0 +1,9 @@
+package [[ .Pkg ]]
+
+import "testing"
+
+func TestName(t *testing.T) {
+	if Name() != "[[ .Name ]]" {
+		t.Fatal(Name())
+	}
+}

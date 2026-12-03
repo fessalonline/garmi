@@ -32,7 +32,20 @@ monorepo with a project graph, affected detection and a content-addressed cache.
 	root.SetOut(out)
 	root.SetErr(errOut)
 	root.SetVersionTemplate("garmi {{.Version}}\n")
-	root.AddCommand(newVersionCommand())
+	g := &globals{}
+	root.PersistentFlags().StringVarP(&g.dir, "cwd", "C", ".", "run as if garmi was started in this directory")
+	root.AddCommand(
+		newVersionCommand(),
+		newNewCommand(g),
+		newGenerateCommand(g),
+		newRunCommand(g),
+		newAffectedCommand(g),
+		newGraphCommand(g),
+		newLintCommand(g),
+		newCacheCommand(g),
+		newDoctorCommand(),
+		newListCommand(g),
+	)
 	return root
 }
 

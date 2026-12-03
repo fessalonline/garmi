@@ -1,0 +1,80 @@
+// Command [[ .Name ]] serves the .gox pages of the [[ .Name ]] application.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/mfessal/garmi/pkg/modkit"
+	"github.com/mfessal/garmi/pkg/mvc"
+	"github.com/mfessal/garmi/pkg/observe"
+	"github.com/mfessal/garmi/pkg/routing"
+
+	site "[[ .ProjectModule ]]"
+)
+
+// Externals are the values the composition root supplies to the generated
+// wiring (wire_gen.go); `garmi g wire` matches constructor parameters to
+// these fields by type.
+type Externals struct {
+	Logger *slog.Logger
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "[[ .Name ]]:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	logger := observe.NewLogger(observe.Options{Level: observe.LevelFromEnv("GARMI_LOG_LEVEL", slog.LevelInfo)})
+	container, err := Build(Externals{Logger: logger})
+	if err != nil {
+		return err
+	}
+	router := routing.New()
+	if err := container.RegisterRoutes(router); err != nil {
+		return err
+	}
+	views, err := mvc.Load(site.Files, mvc.Options{Globals: site.Globals})
+	if err != nil {
+		return err
+	}
+	if err := views.Register(router, site.Data); err != nil {
+		return err
+	}
+
+	addr := envOr("ADDR", ":8080")
+	srv := &http.Server{Addr: addr, Handler: router}
+	lc := modkit.NewLifecycle()
+	_ = lc.Append(modkit.Hook{
+		Name: "http",
+		OnStart: func(context.Context) error {
+			go func() {
+				if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					logger.Error("http server", "err", err)
+				}
+			}()
+			logger.Info("listening", "addr", addr, "pages", len(views.Pages))
+			return nil
+		},
+		OnStop: srv.Shutdown,
+	})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return lc.Run(ctx)
+}
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}

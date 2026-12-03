@@ -1,0 +1,10 @@
+go 1.26.0
+
+// Local checkout of the Garmi framework (garmi new --garmi-path).
+use ../..
+
+use ./apps/api
+
+use ./apps/web
+
+use ./libs/shared

@@ -5,8 +5,6 @@ version: 1
 discovery:
   - apps/*
   - libs/*
-  - examples/*/apps/*
-  - examples/*/libs/*
 
 cache:
   dir: .garmi/cache
@@ -26,14 +24,15 @@ targetDefaults:
   build:
     executor: go-build
     inputs: ["**/*.go", "go.mod", "go.sum"]
-    outputs: ["dist/"]
+    outputs: ["dist/**"]
+    dependsOn: ["^build"]
   test:
     executor: go-test
     inputs: ["**/*.go", "go.mod", "go.sum", "**/testdata/**"]
   ssr:
     executor: ssr-build
     inputs: ["**/*.gox"]
-    outputs: ["dist/ssr/"]
+    outputs: ["dist/ssr/**"]
   typecheck:
     executor: typecheck
     inputs: ["**/*.go", "**/*.gox", "**/*.ts"]

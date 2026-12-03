@@ -185,3 +185,17 @@ func TestCodegenErrors(t *testing.T) {
 	_, err := NewTempl("bad-pkg").Compile(MustParse("a.gox", []byte("---\nengine: templ\n---\nx")))
 	assert.ErrorContains(t, err, "invalid package name")
 }
+
+func TestScriggoCheck(t *testing.T) {
+	e := NewScriggo(ScriggoOptions{Layouts: map[string]*Document{"main": parseFile(t, "testdata/scriggo/layouts/main.gox")}})
+	// Undeclared globals are fine for Check: type checking happens at startup.
+	require.NoError(t, e.Check(parseFile(t, "testdata/scriggo/pages/users.gox")))
+
+	err := e.Check(MustParse("pages/bad.gox", []byte("---\nlayout: main\n---\n<p>\n{% if x %}unclosed\n")))
+	var ge *Error
+	require.ErrorAs(t, err, &ge)
+	assert.Equal(t, "pages/bad.gox", ge.File)
+	assert.Contains(t, ge.Msg, "unexpected")
+
+	assert.ErrorContains(t, e.Check(MustParse("a.gox", []byte("---\nlayout: gone\n---\nx"))), `unknown layout "gone"`)
+}

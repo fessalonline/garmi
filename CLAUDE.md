@@ -16,18 +16,23 @@ with a later phase do not exist yet. Do not invent them; say which phase deliver
 | See CLI commands | `go run ./cmd/garmi --help` | 1 |
 | Print CLI version | `go run ./cmd/garmi version` | 1 |
 | Create a workspace | `garmi new <ws> [--ai=claude,cursor,copilot,codex]` | 2 |
+| Add an app or library | `garmi g app <name> [--kind=api\|web\|lib]` | 2 |
+| Add a page / migration | `garmi g page <path> -p <app>`, `garmi g migration <name> -p <app>` | 2 |
 | Add a feature module | `garmi g module <name> [--with-repository]` | 2 |
 | Add a controller / service / page | `garmi g controller\|service\|page <name>` | 2 |
 | Add a repository | `garmi g repository <name> --engine=sqlc\|ent\|gorm` | 2 |
 | Generate explicit DI wiring | `garmi g wire` | 2 |
-| Build / test a project | `garmi run build\|test [project]` | 2 |
+| Build / test a project | `garmi run build\|test [project]` (`--skip-cache`, `--watch`) | 2 |
+| Check `.gox` pages, write SSR manifest | `garmi run ssr [project]` | 2 |
+| List projects and tasks | `garmi list` | 2 |
 | What does my change affect? | `garmi affected --base=main --explain` | 2 |
 | Inspect the project graph | `garmi graph [--dot\|--json]`, `garmi graph deps\|rdeps <p>` | 2 |
 | Validate graph vs project.yaml | `garmi graph --validate` | 2 |
 | Check module boundaries | `garmi lint boundaries` | 2 |
 | Cache health | `garmi cache stats\|clean\|verify` | 2 |
 | Toolchain check | `garmi doctor` | 2 |
-| Typecheck Go + .gox TS + .ts | `garmi run typecheck` | 3 |
+| Typecheck Go + .gox | `garmi run typecheck` | 2 |
+| Typecheck .gox TS blocks + .ts | `garmi run typecheck` | 3 |
 | Dev server with HMR | `garmi run serve` | 3 |
 | Provision / refresh AI files | `garmi ai init\|sync [--check]` | 3 |
 | Start MCP server | `garmi ai mcp` | 3 |
@@ -82,7 +87,7 @@ platforms: [web]    # web (default) | ios | android  (behaviour: Phase 4)
 5. List constructors in `Providers`, controllers in `Controllers`, public API in `Exports`.
 6. Add the module to its importers' `Imports`; never reach past `Exports`.
 7. Annotate controller methods with `//go:route METHOD /path/:param`.
-8. Wire it explicitly in `cmd/<app>/main.go` (or regenerate with `garmi g wire`).
+8. Run `garmi g wire -p <app>`; values the app supplies go in `type Externals struct` in `cmd/<app>/main.go`.
 9. Register lifecycle work as `modkit.Hook{OnStart, OnStop}`.
 10. Run `go build ./... && go test ./...`, then `garmi lint boundaries` and `garmi graph --validate`.
 

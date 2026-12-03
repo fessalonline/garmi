@@ -1,0 +1,41 @@
+package [[ .Pkg ]]
+
+// Ent adapter (opt-in, for relationship-heavy domains).
+// Before this compiles:
+//   go get entgo.io/ent@latest
+//   go run entgo.io/ent/cmd/ent generate ./ent/schema   (from this directory)
+
+import (
+	"context"
+
+	"github.com/mfessal/garmi/pkg/uow"
+
+	"[[ .FeatureImport ]]/ent"
+)
+
+// entRepository is the Ent adapter for Repository. Ent manages its own
+// transactions; the session's DB is not used, so keep each call to a single
+// statement or open an ent.Tx inside the unit of work.
+type entRepository struct{ client *ent.Client }
+
+// NewEntRepository returns the Ent-backed Repository.
+func NewEntRepository(client *ent.Client) Repository { return entRepository{client: client} }
+
+func (r entRepository) Get(ctx context.Context, _ uow.Session, id int64) ([[ .Entity ]], error) {
+	row, err := r.client.[[ .Entity ]].Get(ctx, int(id))
+	if ent.IsNotFound(err) {
+		return [[ .Entity ]]{}, ErrNotFound
+	}
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: int64(row.ID), Name: row.Name}, nil
+}
+
+func (r entRepository) Create(ctx context.Context, _ uow.Session, name string) ([[ .Entity ]], error) {
+	row, err := r.client.[[ .Entity ]].Create().SetName(name).Save(ctx)
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: int64(row.ID), Name: row.Name}, nil
+}

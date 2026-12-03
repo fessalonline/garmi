@@ -1,0 +1,39 @@
+package cli
+
+import (
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/mfessal/garmi/internal/lint"
+)
+
+func newLintCommand(g *globals) *cobra.Command {
+	cmd := &cobra.Command{Use: "lint", Short: "Static checks for the workspace"}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "boundaries",
+		Short: "Enforce module boundaries declared with modkit.ModuleDef",
+		Long: `Boundaries parses every Go package in the workspace and rejects:
+  - use of a feature's symbols that its ModuleDef does not export,
+  - imports of another feature's implementation packages,
+  - features that use a module without listing it in ModuleDef.Imports,
+  - imports of any feature from pkg/platform.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ws, err := g.load()
+			if err != nil {
+				return err
+			}
+			rep, err := lint.Lint(ws)
+			if err != nil {
+				return err
+			}
+			if err := rep.Err(); err != nil {
+				return err
+			}
+			fmt.Fprintf(out(cmd), "boundaries ok: %d package(s), %d feature module(s)\n", rep.Packages, len(rep.Features))
+			return nil
+		},
+	})
+	return cmd
+}

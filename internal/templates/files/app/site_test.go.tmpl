@@ -1,0 +1,28 @@
+package [[ .Pkg ]]
+
+import (
+	"io"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mfessal/garmi/pkg/mvc"
+	"github.com/mfessal/garmi/pkg/routing"
+)
+
+func TestPagesRender(t *testing.T) {
+	views, err := mvc.Load(Files, mvc.Options{Globals: Globals})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := routing.New()
+	if err := views.Register(r, Data); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	body, _ := io.ReadAll(rec.Result().Body)
+	if rec.Code != 200 || !strings.Contains(string(body), "[[ .Title ]]") {
+		t.Fatalf("GET / = %d %q", rec.Code, body)
+	}
+}

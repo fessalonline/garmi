@@ -1,0 +1,12 @@
+name: api
+kind: app
+dependencies: [shared]
+tasks:
+  build:
+    options:
+      main: ./cmd/api
+  test: {}
+  typecheck: {}
+  serve:
+    executor: dev-serve
+    cache: false

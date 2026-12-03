@@ -1,0 +1,71 @@
+package [[ .Pkg ]]
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/mfessal/garmi/pkg/routing"
+)
+
+// [[ .Pascal ]]Controller serves the [[ .Name ]] HTTP API. Routes are declared
+// with //go:route and registered by the generated Register[[ .Pascal ]]ControllerRoutes.
+type [[ .Pascal ]]Controller struct {
+	svc *Service
+}
+
+// New[[ .Pascal ]]Controller constructs the controller.
+func New[[ .Pascal ]]Controller(svc *Service) *[[ .Pascal ]]Controller {
+	return &[[ .Pascal ]]Controller{svc: svc}
+}
+
+// Show returns one [[ .EntityLower ]].
+//
+//go:route GET [[ .Route ]]/:id
+func (c *[[ .Pascal ]]Controller) Show(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(routing.Param(r, "id"), 10, 64)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	row, err := c.svc.Get(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, row)
+}
+
+// Create stores a new [[ .EntityLower ]].
+//
+//go:route POST [[ .Route ]]
+func (c *[[ .Pascal ]]Controller) Create(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	row, err := c.svc.Create(r.Context(), in.Name)
+	if errors.Is(err, ErrInvalidName) {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, row)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

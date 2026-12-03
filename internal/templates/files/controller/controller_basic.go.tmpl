@@ -1,0 +1,36 @@
+package [[ .Pkg ]]
+
+import (
+	"fmt"
+	"net/http"
+)
+
+// [[ .Pascal ]]Controller serves [[ .Route ]]. Routes are declared with
+// //go:route and registered by the generated Register[[ .Pascal ]]ControllerRoutes.
+type [[ .Pascal ]]Controller struct {
+[[- if .HasHello ]]
+	svc *Service
+[[- end ]]
+}
+
+// New[[ .Pascal ]]Controller constructs the controller.
+[[- if .HasHello ]]
+func New[[ .Pascal ]]Controller(svc *Service) *[[ .Pascal ]]Controller {
+	return &[[ .Pascal ]]Controller{svc: svc}
+}
+[[- else ]]
+func New[[ .Pascal ]]Controller() *[[ .Pascal ]]Controller {
+	return &[[ .Pascal ]]Controller{}
+}
+[[- end ]]
+
+// Index handles GET [[ .Route ]].
+//
+//go:route GET [[ .Route ]]
+func (c *[[ .Pascal ]]Controller) Index(w http.ResponseWriter, r *http.Request) {
+[[- if .HasHello ]]
+	fmt.Fprintln(w, c.svc.Hello())
+[[- else ]]
+	fmt.Fprintln(w, "[[ .Name ]]")
+[[- end ]]
+}

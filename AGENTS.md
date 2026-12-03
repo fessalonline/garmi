@@ -13,7 +13,13 @@ Garmi (working name Project Algebra) is a Go-native full-stack web framework and
 ```
 cmd/garmi/          CLI entrypoint (calls internal/cli.Execute)
 internal/cli/       Cobra commands
-internal/…          workspace, scheduler, executors, generators, templates, ai, plugin (Phase 2+)
+internal/workspace/ garmi.yaml/project.yaml, discovery, graph, affected
+internal/scheduler/ task DAG, executor registry, content-addressed cache
+internal/executors/ go-build, go-test, ssr-build, graphql-gen, typecheck
+internal/generators/ `garmi g …` generators (+ wire); templates in internal/templates
+internal/lint/      module boundary analyzer
+internal/doctor/    toolchain checks
+pkg/mvc/            .gox pages → routes, streaming SSR handlers
 pkg/modkit/         ModuleDef, Module, Registry; fx lifecycle hooks only
 pkg/routing/        Router (net/http ServeMux) and //go:route tag parser
 pkg/gox/            .gox frontmatter, parser, engines (scriggo, quicktemplate, templ)

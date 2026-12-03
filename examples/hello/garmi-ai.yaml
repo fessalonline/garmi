@@ -1,0 +1,16 @@
+# Canonical AI integration manifest; rendered by `garmi ai sync` (Phase 3).
+version: 1
+
+targets: [claude, cursor, copilot, codex]
+
+packs:
+  - garmi-core
+  - garmi-backend
+  - garmi-frontend
+  - garmi-devops
+
+mcp:
+  transport: stdio
+
+rules:
+  agentsMd: managed-block

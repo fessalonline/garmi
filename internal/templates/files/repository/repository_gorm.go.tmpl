@@ -1,0 +1,41 @@
+package [[ .Pkg ]]
+
+// GORM adapter (opt-in, for rapid prototyping; carries a performance tax
+// compared with sqlc). Before this compiles: go get gorm.io/gorm@latest
+
+import (
+	"context"
+	"errors"
+
+	"gorm.io/gorm"
+
+	"github.com/mfessal/garmi/pkg/uow"
+)
+
+type gorm[[ .Entity ]] struct {
+	ID   int64
+	Name string
+}
+
+func (gorm[[ .Entity ]]) TableName() string { return "[[ .Table ]]" }
+
+// gormRepository is the GORM adapter for Repository.
+type gormRepository struct{ db *gorm.DB }
+
+// NewGormRepository returns the GORM-backed Repository.
+func NewGormRepository(db *gorm.DB) Repository { return gormRepository{db: db} }
+
+func (r gormRepository) Get(ctx context.Context, _ uow.Session, id int64) ([[ .Entity ]], error) {
+	var row gorm[[ .Entity ]]
+	err := r.db.WithContext(ctx).First(&row, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return [[ .Entity ]]{}, ErrNotFound
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, err
+}
+
+func (r gormRepository) Create(ctx context.Context, _ uow.Session, name string) ([[ .Entity ]], error) {
+	row := gorm[[ .Entity ]]{Name: name}
+	err := r.db.WithContext(ctx).Create(&row).Error
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, err
+}

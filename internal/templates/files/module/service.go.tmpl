@@ -1,0 +1,10 @@
+package [[ .Pkg ]]
+
+// Service is the [[ .Name ]] application service.
+type Service struct{}
+
+// NewService constructs the Service.
+func NewService() *Service { return &Service{} }
+
+// Hello returns a greeting.
+func (s *Service) Hello() string { return "hello from [[ .Name ]]" }

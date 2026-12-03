@@ -1,0 +1,9 @@
+package [[ .Pkg ]]
+
+import "testing"
+
+func TestHello(t *testing.T) {
+	if got := NewService().Hello(); got != "hello from [[ .Name ]]" {
+		t.Fatalf("Hello() = %q", got)
+	}
+}

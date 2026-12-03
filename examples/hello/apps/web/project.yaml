@@ -1,0 +1,13 @@
+name: web
+kind: app
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./cmd/web
+  test: {}
+  typecheck: {}
+  ssr: {}
+  serve:
+    executor: dev-serve
+    cache: false

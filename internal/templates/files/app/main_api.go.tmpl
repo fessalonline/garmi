@@ -1,0 +1,91 @@
+// Command [[ .Name ]] is the composition root of the [[ .Name ]] application.
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/mfessal/garmi/pkg/modkit"
+	"github.com/mfessal/garmi/pkg/observe"
+	"github.com/mfessal/garmi/pkg/routing"
+	"github.com/mfessal/garmi/pkg/uow"
+)
+
+// Externals are the values the composition root supplies to the generated
+// wiring (wire_gen.go). `garmi g wire` matches constructor parameters to
+// these fields by type; add a field here to make a new platform value
+// injectable.
+type Externals struct {
+	DB     uow.DBTX
+	Work   uow.UnitOfWork
+	Logger *slog.Logger
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "[[ .Name ]]:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	logger := observe.NewLogger(observe.Options{Level: observe.LevelFromEnv("GARMI_LOG_LEVEL", slog.LevelInfo)})
+	db, err := openDB()
+	if err != nil {
+		return err
+	}
+	container, err := Build(Externals{DB: db, Work: uow.New(db), Logger: logger})
+	if err != nil {
+		return err
+	}
+	router := routing.New()
+	if err := container.RegisterRoutes(router); err != nil {
+		return err
+	}
+
+	addr := envOr("ADDR", ":8080")
+	srv := &http.Server{Addr: addr, Handler: router}
+	lc := modkit.NewLifecycle()
+	_ = lc.Append(modkit.Hook{
+		Name: "http",
+		OnStart: func(context.Context) error {
+			go func() {
+				if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					logger.Error("http server", "err", err)
+				}
+			}()
+			logger.Info("listening", "addr", addr)
+			return nil
+		},
+		OnStop: srv.Shutdown,
+	}, modkit.Hook{Name: "db", OnStop: func(context.Context) error { return db.Close() }})
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return lc.Run(ctx)
+}
+
+// openDB opens the database named by GARMI_DB_DRIVER and DATABASE_URL. The
+// driver package must be imported (e.g. in a drivers.go file in this
+// directory: import _ "github.com/jackc/pgx/v5/stdlib").
+func openDB() (*sql.DB, error) {
+	driver, dsn := os.Getenv("GARMI_DB_DRIVER"), os.Getenv("DATABASE_URL")
+	if driver == "" || dsn == "" {
+		return nil, errors.New("set GARMI_DB_DRIVER and DATABASE_URL (and import the driver package) to start the server")
+	}
+	return sql.Open(driver, dsn)
+}
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}

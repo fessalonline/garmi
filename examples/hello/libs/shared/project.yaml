@@ -1,0 +1,10 @@
+name: shared
+kind: lib
+dependencies: []
+tasks:
+  build:
+    options:
+      main: ./...
+      output: ""
+  test: {}
+  typecheck: {}

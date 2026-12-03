@@ -1,0 +1,37 @@
+package [[ .Pkg ]]
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/mfessal/garmi/pkg/uow"
+
+	"[[ .FeatureImport ]]/sqlcdb"
+)
+
+// sqlcRepository is the sqlc adapter for Repository. Queries run on the
+// session's DBTX, so they join the caller's unit of work.
+type sqlcRepository struct{}
+
+// NewRepository returns the sqlc-backed Repository.
+func NewRepository() Repository { return sqlcRepository{} }
+
+func (sqlcRepository) Get(ctx context.Context, s uow.Session, id int64) ([[ .Entity ]], error) {
+	row, err := sqlcdb.New(s.DB()).Get[[ .Entity ]](ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return [[ .Entity ]]{}, ErrNotFound
+	}
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, nil
+}
+
+func (sqlcRepository) Create(ctx context.Context, s uow.Session, name string) ([[ .Entity ]], error) {
+	row, err := sqlcdb.New(s.DB()).Create[[ .Entity ]](ctx, name)
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, nil
+}
