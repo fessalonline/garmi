@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-03)
+Accepted (2026-12-03)
 
 ## Context
 
@@ -67,6 +67,8 @@ provider by its constructor's first result type and resolves parameters by exact
     module's own, `auth.Guard` for another module's export. `garmi g wire` resolves it like a
     constructor parameter (own providers, then exports of imported modules, then
     `Externals`). A name it cannot resolve is a generation error that names the file and line.
+    When an entry resolves to an external, the generated `Container` keeps the `Externals` it
+    was built from in an unexported field, so `RegisterRoutes` can reach it.
   - The generated `Register<Controller>Routes` wraps routes with `r.Group("", …)`. Order is
     app-wide, then controller, then method, each in the order written.
 - Kinds: api, web and lib modules. Mobile apps are refused, because their pages go through
@@ -107,16 +109,20 @@ provider by its constructor's first result type and resolves parameters by exact
 - If `--port` names an interface in the module, the generator reads its method set with
   `go/parser` and writes one method per port method. Each one returns an error naming the
   adapter and method ("smtp.Send: not implemented"), so a stub fails loudly and never fakes a
-  result. If the interface does not exist, the generator adds it to the module's `domain.go`
+  result. The error wraps `errors.ErrUnsupported`
+  (`fmt.Errorf("smtp.Send: %w", errors.ErrUnsupported)`); a method with no error result panics
+  with the same message. If the interface does not exist, the generator adds it to the module's `domain.go`
   with one example method.
 - `<module>/<name>.go` holds the struct, a constructor **that returns the port type** (as the
   `NewClient` in `garmi g resource` returns `Store`, so wire binds the port to this
-  adapter), and the assertion `var _ Port = (*Adapter)(nil)`. A table-driven test sits beside
-  it.
+  adapter), and the assertion `var _ Port = (*Adapter)(nil)`. A table-driven test beside it
+  calls every method and checks the stub error. Generated tests use only the standard `testing`
+  package, since applications do not depend on testify.
 - `--http` adds an `*http.Client` and a JSON `do` helper, as in the resource client, and takes
-  its base URL and timeout from the module's `Config`. If those keys do not exist, the
-  generator runs `garmi g config` to add `BASE_URL` and `TIMEOUT`. The test uses
-  `httptest.Server`.
+  its base URL and timeout from the module's `Config`. The keys are named after the adapter,
+  so that two HTTP adapters in one module do not collide: adapter `stripe` in module `payments`
+  adds `STRIPE_BASE_URL` and `STRIPE_TIMEOUT`, read from `PAYMENTS_STRIPE_BASE_URL` and
+  `PAYMENTS_STRIPE_TIMEOUT`. The test uses `httptest.Server`.
 - One port has one provider per module. If another constructor in `Providers` already returns
   the port type, the generator stops and names it. `--replace` swaps the entry in `Providers`
   and leaves the old adapter's file in place, so switching adapters is a one-line diff.
