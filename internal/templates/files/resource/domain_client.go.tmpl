@@ -1,0 +1,29 @@
+package [[ .Pkg ]]
+
+import (
+	"context"
+	"errors"
+)
+
+// [[ .Entity ]] is the [[ .Name ]] view model, as the [[ .API ]] app's JSON API
+// returns it.
+type [[ .Entity ]] struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// ErrNotFound is returned when a [[ .EntityLower ]] does not exist.
+var ErrNotFound = errors.New("[[ .Name ]]: not found")
+
+// ErrInvalidName is returned when the api rejects a name.
+var ErrInvalidName = errors.New("[[ .Name ]]: name must not be empty")
+
+// Store is the port the controller uses. The [[ .API ]] app owns the data;
+// Client is the HTTP adapter that implements Store.
+type Store interface {
+	List(ctx context.Context) ([][[ .Entity ]], error)
+	Get(ctx context.Context, id int64) ([[ .Entity ]], error)
+	Create(ctx context.Context, name string) ([[ .Entity ]], error)
+	Update(ctx context.Context, id int64, name string) ([[ .Entity ]], error)
+	Delete(ctx context.Context, id int64) error
+}

@@ -1,0 +1,160 @@
+package [[ .Pkg ]]
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/fessalonline/garmi/pkg/mvc"
+	"github.com/fessalonline/garmi/pkg/routing"
+)
+
+// [[ .Pascal ]]Controller serves the [[ .Name ]] pages: it loads view models
+// from the [[ if .ClientMode ]]api through the Store port[[ else ]]Service[[ end ]] and renders views/[[ .Name ]]/*.gox.
+// Forms use POST only, as HTML does; success redirects (303), invalid input
+// re-renders the form (422).
+type [[ .Pascal ]]Controller struct {
+	store [[ .StoreType ]]
+	views *mvc.Views
+}
+
+// New[[ .Pascal ]]Controller constructs the controller.
+func New[[ .Pascal ]]Controller(store [[ .StoreType ]], views *mvc.Views) *[[ .Pascal ]]Controller {
+	return &[[ .Pascal ]]Controller{store: store, views: views}
+}
+
+// Index lists every [[ .EntityLower ]].
+//
+//go:route GET [[ .Route ]]
+func (c *[[ .Pascal ]]Controller) Index(w http.ResponseWriter, r *http.Request) {
+	rows, err := c.store.List(r.Context())
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	_ = c.views.Render(w, r, "[[ .Name ]]/index", http.StatusOK, map[string]any{"title": "[[ .Title ]]", "[[ .PluralLower ]]": rows})
+}
+
+// New shows an empty form.
+//
+//go:route GET [[ .Route ]]/new
+func (c *[[ .Pascal ]]Controller) New(w http.ResponseWriter, r *http.Request) {
+	c.form(w, r, http.StatusOK, Form{})
+}
+
+// Create stores a new [[ .EntityLower ]] from the form.
+//
+//go:route POST [[ .Route ]]
+func (c *[[ .Pascal ]]Controller) Create(w http.ResponseWriter, r *http.Request) {
+	name := r.PostFormValue("name")
+	row, err := c.store.Create(r.Context(), name)
+	if errors.Is(err, ErrInvalidName) {
+		c.form(w, r, http.StatusUnprocessableEntity, Form{Name: name, Errors: map[string]string{"name": "Name must not be empty."}})
+		return
+	}
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	mvc.Redirect(w, r, "[[ .Route ]]/"+strconv.FormatInt(row.ID, 10))
+}
+
+// Show shows one [[ .EntityLower ]].
+//
+//go:route GET [[ .Route ]]/:id
+func (c *[[ .Pascal ]]Controller) Show(w http.ResponseWriter, r *http.Request) {
+	row, ok := c.load(w, r)
+	if !ok {
+		return
+	}
+	_ = c.views.Render(w, r, "[[ .Name ]]/show", http.StatusOK, map[string]any{"title": row.Name, "[[ .EntityLower ]]": row})
+}
+
+// Edit shows the form for an existing [[ .EntityLower ]].
+//
+//go:route GET [[ .Route ]]/:id/edit
+func (c *[[ .Pascal ]]Controller) Edit(w http.ResponseWriter, r *http.Request) {
+	row, ok := c.load(w, r)
+	if !ok {
+		return
+	}
+	c.form(w, r, http.StatusOK, Form{ID: row.ID, Name: row.Name})
+}
+
+// Update saves the form for an existing [[ .EntityLower ]].
+//
+//go:route POST [[ .Route ]]/:id
+func (c *[[ .Pascal ]]Controller) Update(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	name := r.PostFormValue("name")
+	_, err := c.store.Update(r.Context(), id, name)
+	if errors.Is(err, ErrInvalidName) {
+		c.form(w, r, http.StatusUnprocessableEntity, Form{ID: id, Name: name, Errors: map[string]string{"name": "Name must not be empty."}})
+		return
+	}
+	if err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	mvc.Redirect(w, r, "[[ .Route ]]/"+strconv.FormatInt(id, 10))
+}
+
+// Delete removes a [[ .EntityLower ]].
+//
+//go:route POST [[ .Route ]]/:id/delete
+func (c *[[ .Pascal ]]Controller) Delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := c.store.Delete(r.Context(), id); err != nil {
+		c.fail(w, r, err)
+		return
+	}
+	mvc.Redirect(w, r, "[[ .Route ]]")
+}
+
+func (c *[[ .Pascal ]]Controller) load(w http.ResponseWriter, r *http.Request) ([[ .Entity ]], bool) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return [[ .Entity ]]{}, false
+	}
+	row, err := c.store.Get(r.Context(), id)
+	if err != nil {
+		c.fail(w, r, err)
+		return [[ .Entity ]]{}, false
+	}
+	return row, true
+}
+
+func (c *[[ .Pascal ]]Controller) form(w http.ResponseWriter, r *http.Request, status int, f Form) {
+	title := "New [[ .EntityLower ]]"
+	if f.ID != 0 {
+		title = "Edit [[ .EntityLower ]]"
+	}
+	_ = c.views.Render(w, r, "[[ .Name ]]/form", status, map[string]any{"title": title, "form": f})
+}
+
+// fail answers 404 for a missing [[ .EntityLower ]]; anything else is a 500
+// whose cause is logged, not shown.
+func (c *[[ .Pascal ]]Controller) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	slog.ErrorContext(r.Context(), "[[ .Name ]]", "err", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(routing.Param(r, "id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return 0, false
+	}
+	return id, true
+}

@@ -35,7 +35,7 @@ func (s *Server) register(srv *sdk.Server) {
 		Description: "Task cache statistics (entries, size, cumulative hit rate) and, per declared task, whether its current inputs are cached (hit) or would run (miss)."},
 		s.cacheStatus)
 	sdk.AddTool(srv, &sdk.Tool{Name: "generator_invoke",
-		Description: "Run a garmi generator: app, module, controller, service, page, repository, migration, wire, graphql, wasm-component. Use dryRun first; existing files that differ are never overwritten."},
+		Description: "Run a garmi generator: app, module, controller, service, resource, page, repository, migration, wire, graphql, wasm-component. resource creates a wired CRUD feature (MVC pages in a web app, a JSON API in an api app; web adds pages calling the api). Use dryRun first; existing files that differ are never overwritten."},
 		s.generatorInvoke)
 	sdk.AddTool(srv, &sdk.Tool{Name: "typecheck_gox",
 		Description: "Type-check the TypeScript of `script: ts` .gox pages and .ts files with the TypeScript 7.1 content mapper; diagnostics use .gox line/column. Also reports .gox parse errors."},
@@ -278,13 +278,14 @@ func (s *Server) cacheStatus(ctx context.Context, _ *sdk.CallToolRequest, in cac
 // --- generator_invoke ------------------------------------------------------------------
 
 type genIn struct {
-	Generator      string `json:"generator" jsonschema:"app, module, controller, service, page, repository, migration, wire, graphql or wasm-component"`
+	Generator      string `json:"generator" jsonschema:"app, module, controller, service, resource, page, repository, migration, wire, graphql or wasm-component"`
 	Name           string `json:"name,omitempty" jsonschema:"name argument (module name, page path, ...)"`
 	Project        string `json:"project,omitempty"`
 	Module         string `json:"module,omitempty"`
 	Engine         string `json:"engine,omitempty" jsonschema:"repository engine: sqlc, ent or gorm"`
 	Kind           string `json:"kind,omitempty" jsonschema:"app kind: api, web or lib"`
 	WithRepository bool   `json:"withRepository,omitempty"`
+	Web            string `json:"web,omitempty" jsonschema:"resource with an api project: also generate pages in this web app"`
 	DryRun         bool   `json:"dryRun,omitempty" jsonschema:"report the files without writing them"`
 	Force          bool   `json:"force,omitempty" jsonschema:"overwrite existing files that differ"`
 }
@@ -317,17 +318,17 @@ func (s *Server) generatorInvoke(_ context.Context, _ *sdk.CallToolRequest, in g
 		return nil, genOut{}, err
 	}
 	plan, err := gen.Run(&generators.Context{Root: ws.Root, Workspace: ws, Now: time.Now}, generators.Options{
-		Name: in.Name, Project: in.Project, Module: in.Module, Engine: in.Engine, Kind: in.Kind, WithRepository: in.WithRepository,
+		Name: in.Name, Project: in.Project, Module: in.Module, Engine: in.Engine, Kind: in.Kind, WithRepository: in.WithRepository, Web: in.Web,
 	})
 	if err != nil {
 		return nil, genOut{}, err
 	}
-	res, err := generators.Apply(ws.Root, plan, in.DryRun, in.Force)
+	res, notes, err := generators.ApplyAll(ws.Root, plan, in.DryRun, in.Force, time.Now)
 	if err != nil {
 		return nil, genOut{}, err
 	}
 	return nil, genOut{DryRun: in.DryRun, Created: nonNil(res.Created), Updated: nonNil(res.Updated), Overwritten: nonNil(res.Overwritten),
-		Unchanged: nonNil(res.Unchanged), Notes: nonNil(plan.Notes)}, nil
+		Unchanged: nonNil(res.Unchanged), Notes: nonNil(notes)}, nil
 }
 
 // --- typecheck_gox and resolve_types --------------------------------------------------------

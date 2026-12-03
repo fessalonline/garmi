@@ -72,6 +72,15 @@ const GeneratedMarker = "garmi g wire"
 type Plan struct {
 	Ops   []Op
 	Notes []string
+	// After runs once Ops are written, against the reloaded workspace (for
+	// example `garmi g wire` for an app the plan added a feature to).
+	After []AfterStep
+}
+
+// AfterStep is a generator that runs after a plan's files are written.
+type AfterStep struct {
+	Describe string // e.g. "garmi g wire -p web"
+	Run      func(*Context) (*Plan, error)
 }
 
 func (p *Plan) add(path string, content []byte) {
@@ -143,6 +152,42 @@ type Result struct {
 // Apply writes plan under root. With dryRun nothing is written. Creating a
 // file that already exists with different content is a conflict unless
 // force is set; all conflicts are reported before anything is written.
+// ApplyAll applies plan, then runs and applies its After steps against the
+// reloaded workspace. With dryRun nothing is written and the After steps are
+// reported as notes instead, since they read the files the plan would
+// create. It returns the merged result and every note.
+func ApplyAll(root string, plan *Plan, dryRun, force bool, now func() time.Time) (*Result, []string, error) {
+	res, err := Apply(root, plan, dryRun, force)
+	if err != nil {
+		return nil, nil, err
+	}
+	notes := append([]string{}, plan.Notes...)
+	for _, step := range plan.After {
+		if dryRun {
+			notes = append(notes, "would run "+step.Describe)
+			continue
+		}
+		ws, err := workspace.Load(root)
+		if err != nil {
+			return res, notes, fmt.Errorf("%s: %w", step.Describe, err)
+		}
+		next, err := step.Run(&Context{Root: ws.Root, Workspace: ws, Now: now})
+		if err != nil {
+			return res, notes, fmt.Errorf("%s: %w", step.Describe, err)
+		}
+		r, ns, err := ApplyAll(root, next, false, force, now)
+		if err != nil {
+			return res, notes, fmt.Errorf("%s: %w", step.Describe, err)
+		}
+		res.Created = append(res.Created, r.Created...)
+		res.Updated = append(res.Updated, r.Updated...)
+		res.Overwritten = append(res.Overwritten, r.Overwritten...)
+		res.Unchanged = append(res.Unchanged, r.Unchanged...)
+		notes = append(notes, ns...)
+	}
+	return res, notes, nil
+}
+
 func Apply(root string, plan *Plan, dryRun, force bool) (*Result, error) {
 	res := &Result{}
 	var conflicts []string

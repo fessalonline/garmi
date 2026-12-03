@@ -168,3 +168,23 @@ func TestViewsAreWebOnly(t *testing.T) {
 	require.NoError(t, err, "views with undeclared variables are not compiled for mobile")
 	assert.Empty(t, views.Views)
 }
+
+func TestOnlyViewSets(t *testing.T) {
+	g := map[string]any{"title": (*string)(nil)}
+	views, err := Load(viewFS(), Options{OnlyViewSets: true, Globals: g})
+	require.NoError(t, err)
+	assert.Empty(t, views.Views, "no view sets: pages only")
+	assert.Len(t, views.Pages, 1)
+
+	views, err = Load(viewFS(), Options{OnlyViewSets: true, Globals: g, ViewSets: []ViewSet{productViews}})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"products/show", "products/list"}, keys(views.Views), "views/plain.gox is outside every set")
+}
+
+func keys[V any](m map[string]V) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}

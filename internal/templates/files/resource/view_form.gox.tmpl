@@ -1,0 +1,15 @@
+---
+layout: main
+---
+{% if form.ID == 0 %}
+<h1>New [[ .EntityLower ]]</h1>
+<form method="post" action="[[ .Route ]]">
+{% else %}
+<h1>Edit [[ .EntityLower ]]</h1>
+<form method="post" action="[[ .Route ]]/{{ form.ID }}">
+{% end %}
+  <label>Name <input name="name" value="{{ form.Name }}" required></label>
+  {% if msg := form.Errors["name"]; msg != "" %}<p role="alert">{{ msg }}</p>{% end %}
+  <button type="submit">Save</button>
+</form>
+<p><a href="[[ .Route ]]">Cancel</a></p>

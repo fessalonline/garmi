@@ -1,0 +1,71 @@
+package [[ .Pkg ]]
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/fessalonline/garmi/pkg/uow"
+
+	"[[ .FeatureImport ]]/sqlcdb"
+)
+
+// sqlcRepository is the sqlc adapter for Repository. Queries run on the
+// session's DBTX, so they join the caller's unit of work.
+type sqlcRepository struct{}
+
+// NewRepository returns the sqlc-backed Repository.
+func NewRepository() Repository { return sqlcRepository{} }
+
+func (sqlcRepository) List(ctx context.Context, s uow.Session) ([][[ .Entity ]], error) {
+	rows, err := sqlcdb.New(s.DB()).List[[ .PluralPascal ]](ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][[ .Entity ]], 0, len(rows))
+	for _, row := range rows {
+		out = append(out, [[ .Entity ]]{ID: row.ID, Name: row.Name})
+	}
+	return out, nil
+}
+
+func (sqlcRepository) Get(ctx context.Context, s uow.Session, id int64) ([[ .Entity ]], error) {
+	row, err := sqlcdb.New(s.DB()).Get[[ .Entity ]](ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return [[ .Entity ]]{}, ErrNotFound
+	}
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, nil
+}
+
+func (sqlcRepository) Create(ctx context.Context, s uow.Session, name string) ([[ .Entity ]], error) {
+	row, err := sqlcdb.New(s.DB()).Create[[ .Entity ]](ctx, name)
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, nil
+}
+
+func (sqlcRepository) Update(ctx context.Context, s uow.Session, id int64, name string) ([[ .Entity ]], error) {
+	row, err := sqlcdb.New(s.DB()).Update[[ .Entity ]](ctx, sqlcdb.Update[[ .Entity ]]Params{Name: name, ID: id})
+	if errors.Is(err, sql.ErrNoRows) {
+		return [[ .Entity ]]{}, ErrNotFound
+	}
+	if err != nil {
+		return [[ .Entity ]]{}, err
+	}
+	return [[ .Entity ]]{ID: row.ID, Name: row.Name}, nil
+}
+
+func (sqlcRepository) Delete(ctx context.Context, s uow.Session, id int64) error {
+	n, err := sqlcdb.New(s.DB()).Delete[[ .Entity ]](ctx, id)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

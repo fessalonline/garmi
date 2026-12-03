@@ -1,0 +1,30 @@
+package [[ .Pkg ]]
+
+import (
+	"context"
+	"errors"
+
+	"github.com/fessalonline/garmi/pkg/uow"
+)
+
+// [[ .Entity ]] is the [[ .Name ]] aggregate.
+type [[ .Entity ]] struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// ErrNotFound is returned when a [[ .EntityLower ]] does not exist.
+var ErrNotFound = errors.New("[[ .Name ]]: not found")
+
+// ErrInvalidName is returned when a name is empty.
+var ErrInvalidName = errors.New("[[ .Name ]]: name must not be empty")
+
+// Repository is the persistence port for [[ .Entity ]]. Adapters (sqlc by
+// default) implement it; the transaction arrives as an explicit session.
+type Repository interface {
+	List(ctx context.Context, s uow.Session) ([][[ .Entity ]], error)
+	Get(ctx context.Context, s uow.Session, id int64) ([[ .Entity ]], error)
+	Create(ctx context.Context, s uow.Session, name string) ([[ .Entity ]], error)
+	Update(ctx context.Context, s uow.Session, id int64, name string) ([[ .Entity ]], error)
+	Delete(ctx context.Context, s uow.Session, id int64) error
+}

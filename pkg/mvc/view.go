@@ -65,6 +65,11 @@ type Options struct {
 	// ViewData supplies base variables for every view (for example the
 	// layout's title), before the controller's own variables. Optional.
 	ViewData DataFunc
+	// OnlyViewSets compiles only the views inside the declared ViewSets
+	// (none when there are none). Tests use it: each feature's test declares
+	// its own ViewSet, and an app's page test declares none, because other
+	// features' views need their own declarations.
+	OnlyViewSets bool
 }
 
 // ViewSet declares the variables of the views in one directory of ViewsDir,
@@ -238,6 +243,9 @@ func (v *Views) loadViews(layouts map[string]*gox.Document) error {
 			if strings.HasPrefix(rel, sd+"/") && len(sd) > len(dir) {
 				dir = sd
 			}
+		}
+		if dir == "" && v.opts.OnlyViewSets {
+			continue
 		}
 		t, err := engineFor(dir).Compile(d)
 		if err != nil {

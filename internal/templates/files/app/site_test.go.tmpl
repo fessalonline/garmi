@@ -11,7 +11,8 @@ import (
 )
 
 func TestPagesRender(t *testing.T) {
-	views, err := mvc.Load(Files, mvc.Options{Globals: Globals})
+	// Views are rendered by controllers; each feature's tests check its own.
+	views, err := mvc.Load(Files, mvc.Options{Globals: Globals, OnlyViewSets: true})
 	if err != nil {
 		t.Fatal(err)
 	}

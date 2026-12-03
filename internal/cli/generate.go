@@ -49,7 +49,11 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Engine, "engine", "sqlc", "persistence engine: sqlc (default), ent or gorm")
 		}},
-		"migration":      {"migration <name>", cobra.ExactArgs(1), projectFlag},
+		"migration": {"migration <name>", cobra.ExactArgs(1), projectFlag},
+		"resource": {"resource <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			c.Flags().StringVar(&o.Web, "web", "", "api target only: also generate pages in this web app that call the api")
+		}},
 		"wire":           {"wire", cobra.NoArgs, projectFlag},
 		"graphql":        {"graphql <name>", cobra.ExactArgs(1), projectFlag},
 		"wasm-component": {"wasm-component <name>", cobra.ExactArgs(1), projectFlag},
@@ -118,7 +122,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 }
 
 func applyPlan(cmd *cobra.Command, root string, plan *generators.Plan, dryRun, force bool) error {
-	res, err := generators.Apply(root, plan, dryRun, force)
+	res, notes, err := generators.ApplyAll(root, plan, dryRun, force, time.Now)
 	if err != nil {
 		return err
 	}
@@ -139,7 +143,7 @@ func applyPlan(cmd *cobra.Command, root string, plan *generators.Plan, dryRun, f
 	for _, p := range res.Unchanged {
 		fmt.Fprintf(w, "%sUNCHANGED %s\n", prefix, p)
 	}
-	for _, n := range plan.Notes {
+	for _, n := range notes {
 		fmt.Fprintf(w, "note: %s\n", n)
 	}
 	return nil

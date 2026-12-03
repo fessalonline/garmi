@@ -1,0 +1,20 @@
+// Package [[ .Pkg ]] is the [[ .Name ]] bounded context.
+package [[ .Pkg ]]
+
+import "github.com/fessalonline/garmi/pkg/modkit"
+
+// Module declares the [[ .Name ]] feature. Other modules may use only what
+// Exports lists (enforced by `garmi lint boundaries`).
+var Module = modkit.ModuleDef{
+	Name:        "[[ .Name ]]",
+	Imports:     []modkit.Module{},
+[[- if .ClientMode ]]
+	Providers:   []any{NewAPIBase, NewClient},
+	Controllers: []any{New[[ .Pascal ]]Controller},
+	Exports:     []any{},
+[[- else ]]
+	Providers:   []any{NewRepository, NewService},
+	Controllers: []any{New[[ .Pascal ]]Controller},
+	Exports:     []any{NewService},
+[[- end ]]
+}
