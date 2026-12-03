@@ -695,6 +695,10 @@ func importBlock(b *bytes.Buffer, imports map[string]string) {
 	}
 	byPath(std)
 	byPath(other)
+	if len(std)+len(other) == 1 {
+		b.WriteString("import " + append(std, other...)[0] + "\n\n")
+		return
+	}
 	b.WriteString("import (\n")
 	for _, l := range std {
 		b.WriteString("\t" + l + "\n")
@@ -726,7 +730,7 @@ func RenderConstructors(m *Module) ([]byte, error) {
 			params = append(params, p.Name+" "+p.Type)
 			fields = append(fields, p.Field+": "+p.Name)
 		}
-		fmt.Fprintf(&b, "// New%[1]s returns a %[1]s with every field set. `garmi g wire` generates it\n// because the package declares no New%[1]s; write one by hand to take over.\n", c.Type)
+		fmt.Fprintf(&b, "// New%[1]s returns a new %[1]s with every field set. `garmi g wire` generates it\n// because the package declares no New%[1]s; write one by hand to take over.\n", c.Type)
 		fmt.Fprintf(&b, "func New%s(%s) *%s {\n\treturn &%s{%s}\n}\n\n", c.Type, strings.Join(params, ", "), c.Type, c.Type, strings.Join(fields, ", "))
 	}
 	return format.Source(b.Bytes())
