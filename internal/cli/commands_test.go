@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -62,4 +63,50 @@ func TestCLIScaffoldAndInspect(t *testing.T) {
 	out, err = garmi(t, ws, "cache", "stats")
 	require.NoError(t, err)
 	assert.Contains(t, out, "entries:     0")
+}
+
+func TestCLIAI(t *testing.T) {
+	base := t.TempDir()
+	out, err := garmi(t, base, "new", "ws", "--ai=claude,codex")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "CREATE    claude   .claude/skills/garmi-module/SKILL.md")
+	assert.Contains(t, out, "UPDATE    claude   AGENTS.md")
+	ws := filepath.Join(base, "ws")
+	assert.FileExists(t, filepath.Join(ws, ".claude/skills/garmi-module/SKILL.md"))
+	assert.FileExists(t, filepath.Join(ws, ".codex/agents/garmi-backend-architect.toml"))
+
+	out, err = garmi(t, ws, "ai", "sync", "--check")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "in sync")
+
+	skill := filepath.Join(ws, ".agents/skills/garmi-cache/SKILL.md")
+	require.NoError(t, os.WriteFile(skill, []byte("---\nname: garmi-cache\ndescription: mine\n---\n"), 0o644))
+	out, err = garmi(t, ws, "ai", "sync", "--check")
+	require.Error(t, err)
+	assert.Contains(t, out, "MODIFIED  codex    .agents/skills/garmi-cache/SKILL.md")
+
+	out, err = garmi(t, ws, "ai", "add", "garmi-ts-templates")
+	require.NoError(t, err, out)
+	assert.FileExists(t, filepath.Join(ws, ".claude/skills/garmi-ts-pages/SKILL.md"))
+	assert.Contains(t, out, "garmi-cache", "add re-syncs and repairs drift")
+	out, err = garmi(t, ws, "ai", "remove", "garmi-ts-templates")
+	require.NoError(t, err, out)
+	assert.NoFileExists(t, filepath.Join(ws, ".claude/skills/garmi-ts-pages/SKILL.md"))
+	_, err = garmi(t, ws, "ai", "add", "garmi-mobile")
+	assert.ErrorContains(t, err, "Phase 4")
+
+	out, err = garmi(t, ws, "ai", "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "targets: claude, codex")
+	assert.Contains(t, out, "drift:   none")
+
+	require.NoError(t, os.Remove(filepath.Join(ws, ".mcp.json")))
+	out, err = garmi(t, ws, "ai", "doctor")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "warning [claude] MCP config missing")
+
+	out, err = garmi(t, ws, "ai", "init", "--targets=cursor")
+	require.NoError(t, err, out)
+	assert.FileExists(t, filepath.Join(ws, ".cursor/skills/garmi-module/SKILL.md"))
+	assert.NoDirExists(t, filepath.Join(ws, ".claude/skills"))
 }

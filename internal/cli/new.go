@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	aipkg "github.com/mfessal/garmi/internal/ai"
 	"github.com/mfessal/garmi/internal/generators"
 )
 
@@ -38,7 +39,21 @@ func newNewCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return applyPlan(cmd, dir, plan, dryRun, false)
+			if err := applyPlan(cmd, dir, plan, dryRun, false); err != nil || dryRun || ai == "" {
+				return err
+			}
+			// Full AI provisioning: skills, agents, rules, MCP config and the
+			// managed AGENTS.md block, from the garmi-ai.yaml just written.
+			m, err := aipkg.LoadManifest(dir)
+			if err != nil {
+				return err
+			}
+			r, err := aipkg.Sync(dir, m, false)
+			if err != nil {
+				return err
+			}
+			printReport(cmd, r, "ai sync", true)
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&ai, "ai", "", "comma-separated AI targets: claude,cursor,copilot,codex")

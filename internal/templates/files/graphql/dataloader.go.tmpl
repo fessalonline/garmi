@@ -1,0 +1,115 @@
+package graph
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"[[ .ModelImport ]]"
+)
+
+// Loader batches the Load calls made within its wait window into one fetch,
+// avoiding N+1 queries. Results are cached for the loader's lifetime, which
+// is one request (see LoaderFactory).
+type Loader[K comparable, V any] struct {
+	fetch func(ctx context.Context, keys []K) (map[K]V, error)
+	wait  time.Duration
+
+	mu      sync.Mutex
+	pending []K
+	results map[K]*loadResult[V]
+}
+
+type loadResult[V any] struct {
+	done chan struct{}
+	val  V
+	err  error
+}
+
+// NewLoader returns a loader that calls fetch with the keys collected
+// during wait.
+func NewLoader[K comparable, V any](wait time.Duration, fetch func(ctx context.Context, keys []K) (map[K]V, error)) *Loader[K, V] {
+	return &Loader[K, V]{fetch: fetch, wait: wait, results: map[K]*loadResult[V]{}}
+}
+
+// ErrNotFound is returned by Load for keys the fetch did not return.
+var ErrNotFound = errors.New("not found")
+
+// Load returns the value for key, batching with concurrent calls.
+func (l *Loader[K, V]) Load(ctx context.Context, key K) (V, error) {
+	l.mu.Lock()
+	r, ok := l.results[key]
+	if !ok {
+		r = &loadResult[V]{done: make(chan struct{})}
+		l.results[key] = r
+		l.pending = append(l.pending, key)
+		if len(l.pending) == 1 {
+			time.AfterFunc(l.wait, func() { l.dispatch(context.WithoutCancel(ctx)) })
+		}
+	}
+	l.mu.Unlock()
+	select {
+	case <-r.done:
+		return r.val, r.err
+	case <-ctx.Done():
+		var zero V
+		return zero, ctx.Err()
+	}
+}
+
+func (l *Loader[K, V]) dispatch(ctx context.Context) {
+	l.mu.Lock()
+	keys := l.pending
+	l.pending = nil
+	l.mu.Unlock()
+	vals, err := l.fetch(ctx, keys)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range keys {
+		r := l.results[k]
+		if err != nil {
+			r.err = err
+		} else if v, ok := vals[k]; ok {
+			r.val = v
+		} else {
+			r.err = ErrNotFound
+		}
+		close(r.done)
+	}
+}
+
+// Loaders are the dataloaders of one request.
+type Loaders struct {
+	[[ .Entity ]]ByID *Loader[string, *model.[[ .Entity ]]]
+}
+
+// LoaderFactory creates the Loaders of one request. The GraphQL controller
+// calls it per request and attaches the result to the request context;
+// resolvers read it with LoadersFrom(ctx).
+type LoaderFactory func() *Loaders
+
+// NewLoaderFactory is the provider of LoaderFactory. Inject the services the
+// loaders read from as parameters (constructor injection).
+func NewLoaderFactory() LoaderFactory {
+	return func() *Loaders {
+		return &Loaders{
+			[[ .Entity ]]ByID: NewLoader(2*time.Millisecond, func(ctx context.Context, ids []string) (map[string]*model.[[ .Entity ]], error) {
+				return nil, errors.New("[[ .EntityLower ]] loader: batch-load [[ .ListField ]] by ID from a service")
+			}),
+		}
+	}
+}
+
+type loadersKey struct{}
+
+// WithLoaders returns ctx carrying the request's loaders.
+func WithLoaders(ctx context.Context, l *Loaders) context.Context {
+	return context.WithValue(ctx, loadersKey{}, l)
+}
+
+// LoadersFrom returns the request's loaders.
+func LoadersFrom(ctx context.Context) *Loaders {
+	l, _ := ctx.Value(loadersKey{}).(*Loaders)
+	return l
+}

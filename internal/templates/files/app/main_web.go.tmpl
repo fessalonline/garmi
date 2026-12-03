@@ -43,9 +43,17 @@ func run() error {
 	if err := container.RegisterRoutes(router); err != nil {
 		return err
 	}
-	views, err := mvc.Load(site.Files, mvc.Options{Globals: site.Globals})
+	views, err := mvc.Load(site.FS(), mvc.Options{
+		Globals:    site.Globals,
+		CompiledTS: site.CompiledTS(),
+		Islands:    site.Islands(),
+		Reload:     site.Dev(),
+	})
 	if err != nil {
 		return err
+	}
+	for _, w := range views.Warnings {
+		logger.Warn("page not servable", "warning", w)
 	}
 	if err := views.Register(router, site.Data); err != nil {
 		return err

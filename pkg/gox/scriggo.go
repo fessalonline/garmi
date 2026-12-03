@@ -101,7 +101,7 @@ func (e *Scriggo) files(doc *Document) (scriggo.Files, map[string]source, error)
 			return nil, nil, &Error{File: layout.Name, Line: 1, Msg: "nested layouts are not supported: a layout cannot declare a layout"}
 		}
 		if layout.Frontmatter.Script == ScriptTS {
-			return nil, nil, fmt.Errorf("%s: %w", layout.Name, ErrTSRuntimeUnavailable)
+			return nil, nil, fmt.Errorf("%s: %w", layout.Name, ErrScriptMismatch)
 		}
 		lpath := scriggoLayoutDir + name + ".html"
 		files[lpath] = []byte(layout.TemplateSource())
@@ -163,4 +163,27 @@ func (t *scriggoTemplate) Render(ctx context.Context, w io.Writer, vars map[stri
 		return fmt.Errorf("gox: rendering %s: %w", t.name, err)
 	}
 	return nil
+}
+
+// ContentVar is the variable a layout compiled with CompileLayout calls to
+// place the page: {{ Content() }}. Its value is supplied per render.
+const ContentVar = "Content"
+
+// CompileLayout compiles a layout on its own, for pages that are not
+// rendered by Scriggo (`script: ts` pages). The page HTML is supplied per
+// render as vars[ContentVar], a func() native.HTML.
+func (e *Scriggo) CompileLayout(layout *Document) (Template, error) {
+	if err := checkEngine(layout, EngineScriggo); err != nil {
+		return nil, err
+	}
+	globals := native.Declarations{ContentVar: (*func() native.HTML)(nil)}
+	for k, v := range e.opts.Globals {
+		globals[k] = v
+	}
+	files := scriggo.Files{scriggoPage: []byte(layout.TemplateSource())}
+	t, err := scriggo.BuildTemplate(files, scriggoPage, &scriggo.BuildOptions{Globals: globals})
+	if err != nil {
+		return nil, mapScriggoError(err, map[string]source{scriggoPage: {doc: layout}})
+	}
+	return &scriggoTemplate{t: t, name: layout.Name}, nil
 }

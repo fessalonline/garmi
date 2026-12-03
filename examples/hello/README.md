@@ -1,8 +1,8 @@
 # hello: Garmi example workspace
 
-This workspace was generated with the `garmi` CLI and then edited in two places by hand:
-`apps/api/greetings/service.go` (and its test) now use `libs/shared`, and `apps/api/project.yaml`
-declares that dependency.
+This workspace was generated with the `garmi` CLI and then edited by hand in a few places:
+`apps/api/greetings/service.go` (and its test) now use `libs/shared`, `apps/api/project.yaml`
+declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
 
 ```sh
 garmi new hello --garmi-path ../..        # run from examples/
@@ -28,9 +28,15 @@ garmi lint boundaries
 garmi run build
 garmi run test
 garmi run ssr
-garmi run typecheck
+garmi run typecheck        # skips TypeScript with a message unless TypeScript 7.1 is installed
 garmi cache verify
+garmi run serve web        # dev server on http://localhost:8080 with live reload
 ```
+
+`/stats` is a TypeScript page. To type-check and serve it, install TypeScript 7.1 (`npm install
+--save-dev typescript@^7.1`, which needs Node.js), then run `garmi run typecheck` and
+`garmi run ssr`. The second command compiles it to `apps/web/dist/ssr/ts`. Until then, `/stats`
+returns an error that says what to run, and the other pages work.
 
 `go.work` uses `../..`, so the example builds against this checkout of Garmi. The api app needs a
 database driver and `DATABASE_URL` at runtime. It builds and its tests pass without one.

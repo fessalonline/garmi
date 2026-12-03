@@ -33,3 +33,10 @@ targetDefaults:
   graphql:
     executor: graphql-gen
     inputs: ["**/*.graphql", "gqlgen.yml"]
+  wasm:
+    executor: wasm-build
+    inputs: ["islands/**", "go.mod"]
+    outputs: ["dist/wasm/**"]
+  serve:
+    executor: dev-serve
+    cache: false

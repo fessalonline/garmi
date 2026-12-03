@@ -83,6 +83,23 @@ func (r *Router) Handle(method, path string, h http.Handler) (err error) {
 	return nil
 }
 
+// Fallback registers h for every request no other route matches (any
+// method, any path), behind the router's middleware.
+func (r *Router) Fallback(h http.Handler) (err error) {
+	for i := len(r.mw) - 1; i >= 0; i-- {
+		h = r.mw[i](h)
+	}
+	r.t.mu.Lock()
+	defer r.t.mu.Unlock()
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("routing: fallback: %v", p)
+		}
+	}()
+	r.t.mux.Handle(joinPath(r.prefix, "/"), h)
+	return nil
+}
+
 // HandleFunc is Handle for a handler function.
 func (r *Router) HandleFunc(method, path string, h http.HandlerFunc) error {
 	return r.Handle(method, path, h)

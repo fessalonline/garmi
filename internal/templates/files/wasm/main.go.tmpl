@@ -1,0 +1,57 @@
+//go:build js && wasm
+
+// Command [[ .Name ]] is a WASM island, compiled with TinyGo by `garmi run wasm`
+// into dist/wasm/[[ .Name ]].wasm. A page that declares `wasm: [[ .Name ]]` renders
+// it with {{ island("[[ .Name ]]", state) }}; the server writes state as JSON into
+// window.__INITIAL_STATE__[<instance id>].
+package main
+
+import (
+	"encoding/json"
+	"strconv"
+	"syscall/js"
+)
+
+// State is the island's initial state. It must match, field for field, the
+// value the page passes to island("[[ .Name ]]", …).
+type State struct {
+	Count int `json:"count"`
+}
+
+func main() {
+	doc := js.Global().Get("document")
+	mountAll := func() {
+		roots := doc.Call("querySelectorAll", `garmi-island[name="[[ .Name ]]"]`)
+		for i := 0; i < roots.Length(); i++ {
+			mount(roots.Index(i))
+		}
+	}
+	if doc.Get("readyState").String() == "loading" {
+		doc.Call("addEventListener", "DOMContentLoaded", js.FuncOf(func(js.Value, []js.Value) any {
+			mountAll()
+			return nil
+		}))
+	} else {
+		mountAll()
+	}
+	select {} // keep the Go runtime alive for event handlers
+}
+
+// mount hydrates one island root with its server-provided state.
+func mount(root js.Value) {
+	var st State
+	raw := js.Global().Get("__INITIAL_STATE__").Get(root.Get("id").String())
+	if !raw.IsUndefined() {
+		_ = json.Unmarshal([]byte(js.Global().Get("JSON").Call("stringify", raw).String()), &st)
+	}
+	doc := js.Global().Get("document")
+	button := doc.Call("createElement", "button")
+	render := func() { button.Set("textContent", "[[ .Name ]]: "+strconv.Itoa(st.Count)) }
+	button.Call("addEventListener", "click", js.FuncOf(func(js.Value, []js.Value) any {
+		st.Count++
+		render()
+		return nil
+	}))
+	render()
+	root.Call("replaceChildren", button)
+}

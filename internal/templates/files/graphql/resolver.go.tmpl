@@ -1,0 +1,13 @@
+// Package graph is the GraphQL feature of [[ .Project ]]: schema in graph/schema,
+// gqlgen-generated execution code, resolvers and request-scoped dataloaders.
+package graph
+
+// Resolver is the root resolver. Inject services through NewResolver
+// (constructor injection; list it in Module.Providers). gqlgen writes the
+// resolver methods into *.resolvers.go and keeps your implementations.
+type Resolver struct{}
+
+// NewResolver constructs the root resolver.
+func NewResolver() *Resolver {
+	return &Resolver{}
+}

@@ -10,5 +10,5 @@ This is a Garmi workspace. Rules for AI agents:
 - Persistence: repository port in the feature, sqlc adapter beside it, transactions through
   `uow.UnitOfWork` with the `uow.Session` passed explicitly.
 - Pages are `.gox` files under `apps/<web>/pages`; routes follow the file layout.
-- AI targets: claude, cursor, copilot, codex (provision with `garmi ai init`, Phase 3).
+- AI targets: claude, cursor, copilot, codex (provision with `garmi ai init`; refresh with `garmi ai sync`).
 <!-- garmi:end managed -->

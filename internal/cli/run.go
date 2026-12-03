@@ -2,11 +2,10 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -17,7 +16,7 @@ import (
 )
 
 func newRunCommand(g *globals) *cobra.Command {
-	var skipCache, watch, affected bool
+	var skipCache, watch, affected, noTypecheck bool
 	var parallel int
 	var base string
 	cmd := &cobra.Command{
@@ -35,6 +34,10 @@ runtime.NumCPU() parallelism and the content-addressed cache.`,
 			ws, gr, err := g.loadGraph()
 			if err != nil {
 				return err
+			}
+			if noTypecheck {
+				// Executors read it; it is also part of the typecheck cache key.
+				_ = os.Setenv(executors.NoTypecheckEnv, "1")
 			}
 			task, projects := args[0], args[1:]
 			if affected {
@@ -58,11 +61,13 @@ runtime.NumCPU() parallelism and the content-addressed cache.`,
 				return err
 			}
 			s := newScheduler(g, ws, cmd, parallel, skipCache)
+			// Ctrl-C / SIGTERM cancel running tasks (and stop dev servers cleanly).
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			cmd.SetContext(ctx)
 			if !watch {
 				return runOnce(cmd, ws, s, plan, g)
 			}
-			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
-			defer stop()
 			var dirs []string
 			for _, n := range plan.Nodes {
 				dirs = append(dirs, n.Task.Project.Dir)
@@ -82,6 +87,7 @@ runtime.NumCPU() parallelism and the content-addressed cache.`,
 	cmd.Flags().BoolVar(&watch, "watch", false, "re-run when project files change")
 	cmd.Flags().BoolVar(&affected, "affected", false, "only run in projects affected by changes since --base")
 	cmd.Flags().StringVar(&base, "base", "main", "base git ref for --affected")
+	cmd.Flags().BoolVar(&noTypecheck, "no-typecheck", false, "skip TypeScript checking (e.g. when TypeScript 7.1 is not installed)")
 	return cmd
 }
 
@@ -109,7 +115,7 @@ func runOnce(cmd *cobra.Command, ws *workspace.Workspace, s *scheduler.Scheduler
 	}
 	hits, ran := sum.Count(scheduler.StatusCacheHit), sum.Count(scheduler.StatusSuccess)
 	failed, skipped := sum.Count(scheduler.StatusFailed), sum.Count(scheduler.StatusSkipped)
-	recordStats(g.cacheDir(ws), hits, ran+failed)
+	scheduler.RecordStats(g.cacheDir(ws), hits, ran+failed)
 	fmt.Fprintf(out(cmd), "\n%d task(s): %d succeeded, %d from cache, %d failed, %d skipped (%s)\n",
 		len(sum.Results), ran, hits, failed, skipped, time.Since(start).Round(time.Millisecond))
 	if sum.Failed() {
@@ -121,34 +127,4 @@ func runOnce(cmd *cobra.Command, ws *workspace.Workspace, s *scheduler.Scheduler
 		return failf("run failed")
 	}
 	return nil
-}
-
-// Stats are cumulative cache statistics stored next to the cache.
-type Stats struct {
-	Runs    int       `json:"runs"`
-	Hits    int       `json:"hits"`
-	Misses  int       `json:"misses"`
-	LastRun time.Time `json:"lastRun"`
-}
-
-func statsPath(dir string) string { return filepath.Join(dir, "stats.json") }
-
-func readStats(dir string) Stats {
-	var s Stats
-	if b, err := os.ReadFile(statsPath(dir)); err == nil {
-		_ = json.Unmarshal(b, &s)
-	}
-	return s
-}
-
-func recordStats(dir string, hits, misses int) {
-	s := readStats(dir)
-	s.Runs++
-	s.Hits += hits
-	s.Misses += misses
-	s.LastRun = time.Now().UTC()
-	if b, err := json.MarshalIndent(s, "", "  "); err == nil {
-		_ = os.MkdirAll(dir, 0o755)
-		_ = os.WriteFile(statsPath(dir), b, 0o644)
-	}
 }

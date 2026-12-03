@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mfessal/garmi/internal/executors"
+	"github.com/mfessal/garmi/pkg/tsmap"
 )
 
 // Status of a check.
@@ -65,6 +66,8 @@ type check struct {
 	tool *executors.Tool
 	// minGo checks a minimum Go version.
 	minGo string
+	// custom replaces the binary probe.
+	custom func(ctx context.Context, p Prober) Result
 }
 
 func checks() []check {
@@ -74,17 +77,18 @@ func checks() []check {
 		{name: "git", bin: "git", args: []string{"--version"}, required: true,
 			hint: "install git; `garmi affected` uses git diff"},
 		{name: "TinyGo", bin: "tinygo", args: []string{"version"},
-			hint: "needed for WASM islands (wasm-build, Phase 3): https://tinygo.org/getting-started/install/"},
+			hint: "needed for WASM islands (wasm-build): https://tinygo.org/getting-started/install/"},
 		{name: "gqlgen", bin: "gqlgen", args: []string{"version"}, tool: &executors.ToolGqlgen,
 			hint: "used by graphql-gen"},
 		{name: "qtc (quicktemplate)", bin: "qtc", args: []string{"-help"}, tool: &executors.ToolQtc,
 			hint: "used by ssr-build for engine: quicktemplate pages"},
 		{name: "templ", bin: "templ", args: []string{"version"}, tool: &executors.ToolTempl,
 			hint: "used by ssr-build for engine: templ pages"},
-		{name: "Air", bin: "air", args: []string{"-v"},
-			hint: "needed by dev-serve (Phase 3): go install github.com/air-verse/air@latest"},
-		{name: "tsgo", bin: "tsgo", args: []string{"--version"},
-			hint: "needed only for `script: ts` pages (Phase 3): npm install -g @typescript/native-preview"},
+		{name: "Air", bin: "air", args: []string{"-v"}, tool: &executors.ToolAir,
+			hint: "live reload for `garmi run serve`"},
+		{name: "Node.js", bin: "node", args: []string{"--version"},
+			hint: "hosts the TypeScript 7.1 API for `script: ts` pages: https://nodejs.org"},
+		{name: "TypeScript 7.1 (tsgo)", custom: checkTypeScript},
 		{name: "sqlc", bin: "sqlc", args: []string{"version"},
 			hint: "regenerates sqlc repositories: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest"},
 		{name: "Claude Code", bin: "claude", args: []string{"--version"}, hint: "AI target claude: https://claude.com/claude-code"},
@@ -105,7 +109,31 @@ func Run(ctx context.Context, p Prober) []Result {
 
 var firstVersion = regexp.MustCompile(`v?\d+\.\d+(\.\d+)?[^\s,]*`)
 
+// LocateTypeScript finds TypeScript 7.1 from the current directory;
+// replaceable in tests.
+var LocateTypeScript = func() (version, dir string, err error) {
+	tc, err := tsmap.Locate(".", "/")
+	if err != nil {
+		return "", "", err
+	}
+	return tc.Version, tc.TypeScriptDir, nil
+}
+
+func checkTypeScript(context.Context, Prober) Result {
+	r := Result{Name: "TypeScript 7.1 (tsgo)"}
+	v, dir, err := LocateTypeScript()
+	if err != nil {
+		r.Status, r.Detail = Missing, "only for `script: ts` pages; "+err.Error()
+		return r
+	}
+	r.Status, r.Version, r.Detail = OK, v, dir
+	return r
+}
+
 func run(ctx context.Context, p Prober, c check) Result {
+	if c.custom != nil {
+		return c.custom(ctx, p)
+	}
 	r := Result{Name: c.Name(), Required: c.required}
 	if _, err := p.LookPath(c.bin); err != nil {
 		if c.tool != nil {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/mfessal/garmi/internal/scheduler"
 	"github.com/mfessal/garmi/internal/workspace"
+	"github.com/mfessal/garmi/pkg/tsmap"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {
@@ -80,15 +81,6 @@ func TestToolCommandFallsBackToPinnedGoRun(t *testing.T) {
 	assert.Contains(t, err.Error(), "templ is not on PATH")
 }
 
-func TestUnavailableExecutorNamesThePhase(t *testing.T) {
-	reg := Default()
-	ex, err := reg.Get("dev-serve")
-	require.NoError(t, err)
-	_, err = ex.Prepare(context.Background(), task(t.TempDir(), nil))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Phase 3")
-}
-
 func TestSSRBuildWritesManifest(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
 		"layouts/main.gox":     "<main>{{ Content() }}</main>\n",
@@ -126,18 +118,40 @@ func TestSSRBuildReportsTemplateErrors(t *testing.T) {
 	assert.Contains(t, err.Error(), "pages/bad.gox")
 }
 
-func TestTypecheckTSBehindFlag(t *testing.T) {
+func TestTypecheckTypeScript(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"pages/x.gox": "---\nscript: ts\n---\n<p>x</p>\n<script lang=\"ts\">const n: number = 1</script>\n",
-		"web/app.ts":  "export const a = 1\n",
+		"pages/x.gox": "---\nscript: ts\n---\n<script lang=\"ts\">const n: number = 1</script>\n<p>{{ n }}</p>\n",
+		"web/app.ts":  "export const a: string = 1\n",
 	})
-	t.Setenv(TSFlagEnv, "")
-	var out bytes.Buffer
-	require.NoError(t, Typecheck{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out))
-	assert.Contains(t, out.String(), "typescript: skipped 1 <script lang=\"ts\"> block(s) in 1 page(s) and 1 .ts file(s)")
+	run := func(opts map[string]any) (string, error) {
+		var out bytes.Buffer
+		err := Typecheck{}.Execute(context.Background(), task(dir, opts), scheduler.Invocation{}, &out)
+		return out.String(), err
+	}
 
-	err := Typecheck{}.Execute(context.Background(), task(dir, map[string]any{"ts": true}), scheduler.Invocation{}, &bytes.Buffer{})
-	assert.ErrorIs(t, err, ErrTSTypecheckNotAvailable)
+	t.Setenv(NoTypecheckEnv, "1")
+	out, err := run(nil)
+	require.NoError(t, err)
+	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s) with 1 <script lang=\"ts\"> block(s) and 1 .ts file(s) (--no-typecheck)")
+	t.Setenv(NoTypecheckEnv, "")
+
+	// Without TypeScript 7.1 the TS part is skipped with the install guidance.
+	orig := tsmap.LookPath
+	tsmap.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	out, err = run(nil)
+	require.NoError(t, err)
+	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s)")
+	assert.Contains(t, out, "npm install --save-dev typescript@^7.1")
+	_, err = run(map[string]any{"requireTS": true})
+	assert.ErrorIs(t, err, tsmap.ErrTsgoNotInstalled)
+	tsmap.LookPath = orig
+
+	// With the toolchain (GARMI_TYPESCRIPT or node_modules), errors are real.
+	if _, lerr := tsmap.Locate(dir, dir); lerr == nil {
+		out, err = run(nil)
+		require.Error(t, err)
+		assert.Contains(t, out, "web/app.ts:1:14: error TS2322")
+	}
 }
 
 func TestFingerprintChangesWithContent(t *testing.T) {

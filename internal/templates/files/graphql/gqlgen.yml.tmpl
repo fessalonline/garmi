@@ -1,0 +1,26 @@
+# gqlgen configuration (https://gqlgen.com/config/), run by the graphql-gen executor:
+# `garmi run graphql [[ .Project ]]`.
+schema:
+  - graph/schema/*.graphql
+
+exec:
+  filename: graph/generated.go
+  package: graph
+
+model:
+  filename: graph/model/models_gen.go
+  package: model
+
+resolver:
+  layout: follow-schema
+  dir: graph
+  package: graph
+  filename_template: "{name}.resolvers.go"
+
+models:
+  ID:
+    model:
+      - github.com/99designs/gqlgen/graphql.ID
+
+# Modules are resolved through the workspace's go.work, which `go mod tidy` ignores.
+skip_mod_tidy: true

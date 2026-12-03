@@ -116,7 +116,7 @@ func TestScriggoRejections(t *testing.T) {
 	assert.ErrorIs(t, err, ErrEngineMismatch)
 
 	_, err = e.Compile(MustParse("a.gox", []byte("---\nscript: ts\n---\nx")))
-	assert.ErrorIs(t, err, ErrTSRuntimeUnavailable)
+	assert.ErrorIs(t, err, ErrScriptMismatch)
 
 	tmpl, err := e.Compile(MustParse("a.gox", []byte("{{ title }}")))
 	require.NoError(t, err)

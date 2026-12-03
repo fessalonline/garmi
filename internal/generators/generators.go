@@ -69,9 +69,6 @@ func genWorkspace(ctx *Context, o Options) (*Plan, error) {
 	if garmiPath == "" {
 		p.Notes = append(p.Notes, "go.work does not reference a local Garmi checkout; pass --garmi-path to build against one")
 	}
-	if len(o.AITargets) > 0 {
-		p.Notes = append(p.Notes, fmt.Sprintf("AI targets recorded in garmi-ai.yaml (%s); skills, agents and MCP config are written by `garmi ai init` (Phase 3)", strings.Join(o.AITargets, ", ")))
-	}
 	return p, nil
 }
 

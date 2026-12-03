@@ -1,0 +1,24 @@
+---
+script: ts
+layout: main
+---
+<script lang="ts">
+// A `script: ts` page: {{ }} and {% %} hold TypeScript, checked by the
+// TypeScript 7.1 content mapper (`garmi run typecheck`) and compiled to
+// JavaScript by `garmi run ssr`. Prefer `script: go` for hot paths.
+interface Props {
+  title: string;
+  path: string;
+}
+
+const stack: string[] = ["Go", "Scriggo", "TypeScript 7.1", "goja"];
+
+function shout(s: string): string {
+  return s.toUpperCase();
+}
+</script>
+<h1>{{ shout(props.title) }} stats</h1>
+<ul>
+{% for (const item of stack) { %}  <li>{{ item }}</li>
+{% } %}</ul>
+<p>Served at <code>{{ props.path }}</code> by a TypeScript page.</p>

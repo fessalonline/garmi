@@ -63,7 +63,9 @@ imports them): `github.com/spf13/cobra`, `go.uber.org/fx` (lifecycle only),
 `github.com/open2b/scriggo`, `gopkg.in/yaml.v3`, `github.com/stretchr/testify` (Phase 1);
 `github.com/99designs/gqlgen`, `go.uber.org/mock`, `github.com/valyala/quicktemplate`,
 `github.com/a-h/templ` (Phase 2); `github.com/modelcontextprotocol/go-sdk`,
-`github.com/dop251/goja` (opt-in TS runtime only) (Phase 3).
+`github.com/dop251/goja` (opt-in TS runtime only) (Phase 3). Air (`github.com/air-verse/air`)
+is a pinned *tool* for `garmi run serve`, run from `PATH` or with `go run`, like gqlgen/qtc/templ;
+it is not imported.
 
 ---
 
@@ -198,27 +200,60 @@ request → router → controller → view model ─┐
 - **Selective hydration**: static HTML stays static; only island roots hydrate.
 - **State contract**: the server serializes each island's props into
   `__INITIAL_STATE__` keyed by island instance ID; the island must accept exactly that JSON.
-- The `wasm-build` executor compiles each island and emits the JS interop glue.
+- The `wasm-build` executor (`garmi run wasm`) compiles each `islands/<name>` main package with
+  `tinygo build -target wasm` into `dist/wasm/<name>.wasm` and copies TinyGo's `wasm_exec.js`
+  next to it. Without TinyGo it fails with `ErrTinyGoNotAvailable`; nothing falls back to
+  standard Go WASM.
+- `pkg/mvc` serves `mvc.Options.Islands` (the web template passes `dist/wasm`) at
+  `/_garmi/islands/` and gives every Scriggo page the template function
+  `{{ island("counter", state) }}`. It writes `<garmi-island name="counter" id="counter-1">`,
+  stores `state` as JSON in `window.__INITIAL_STATE__["counter-1"]`, and loads the glue and
+  `counter.wasm` once per response. Using an island other than the one named by the page's
+  `wasm` frontmatter is a render error, which enforces per-route splitting.
+- `garmi g wasm-component <name> -p <app>` scaffolds `islands/<name>/main.go` (`js && wasm`
+  build tag, `syscall/js`, a `State` struct that must match the server's value) and adds the
+  `wasm` task to `project.yaml`.
 
 ---
 
 ## 7. TypeScript 7.1 content-mapper design
 
-Used **only** when a page declares `script: ts`.
+Used **only** when a page declares `script: ts`. In such a page, `{{ }}` and `{% %}` contain
+TypeScript; `<script lang="ts">` blocks hold module-level declarations, including an optional
+`interface Props` (default `Record<string, any>`); `raw(v)` marks trusted HTML.
 
-1. **Extract**: `pkg/tsmap` pulls each `<script lang="ts">` block out of a `.gox` file,
-   keeping byte, line and column offsets (`pkg/gox` already records them).
-2. **Virtualize**: each page becomes a virtual `page.gox.ts` file whose content is the
-   concatenated TS blocks, plus a position map.
-3. **Check**: a separate `tsgo` process is driven through the TypeScript 7.1 snapshot API
-   (`typescript/sync` or `typescript/async`) for incremental checking.
-4. **Map back**: diagnostics are translated from virtual positions to `.gox` line/column.
-5. **Expose**: MCP tools `typecheck_gox` and `resolve_types`.
-6. **Absent toolchain**: if `tsgo` is missing, the mapper returns `ErrTsgoNotInstalled` with
-   install guidance; users can pass `--no-typecheck`.
+1. **Generate** (`pkg/gox`, `GenerateTS`): the page becomes one TypeScript module. Script
+   blocks are copied verbatim, then comes `export function render(props: Props, __out: GoxOut)`
+   with text as `__out.text("…")`, expressions as `__out.expr((…))` and statements verbatim,
+   then a prelude declaring `GoxOut` and `raw`. Every copied range is recorded as a mapping, so
+   positions map both ways (`ToSource`, `ToGenerated`).
+2. **Check** (`pkg/tsmap`): a Node.js helper (embedded, run with `node -e`) drives the
+   TypeScript 7.1 **snapshot API** (`typescript/sync`, backed by the native `tsgo` compiler).
+   Pages are presented as virtual files (`<page>.gox.ts`) through the API's file-system
+   callbacks; everything else falls through to the real file system. The session lives as long
+   as the process and updates its snapshot incrementally (`fileNotifications.changed`,
+   `ensurePrograms`). Compiler options use the numeric enum values the API expects.
+3. **Map back**: diagnostics (0-based line, UTF-16 column) are converted to `.gox` line and byte
+   column. Errors inside generated scaffolding point at the nearest mapped range.
+4. **Run**: `garmi run ssr` transpiles each TS page with `transpileModule` (CommonJS, ES2017)
+   into `dist/ssr/ts/<page>.js`, whose first line is `// garmi:gox-sha256=<source hash>`.
+   At request time `pkg/gox`'s goja engine runs it from a pool of VMs; output is HTML-escaped
+   unless wrapped in `raw()`, and a Scriggo layout (`Scriggo.CompileLayout`) can wrap the result.
+   A missing or stale file yields `ErrTSNotCompiled`: `mvc.Load` lists the page in
+   `Views.Warnings` and the page returns 500, so nothing silently serves outdated code.
+5. **Expose**: `garmi run typecheck` and the MCP tools `typecheck_gox` and `resolve_types`.
+6. **Absent toolchain**: Node.js plus a `typescript>=7.1` package (found by walking up
+   `node_modules`, or `GARMI_TYPESCRIPT`; `GARMI_TSGO` overrides the binary). If either is
+   missing, the mapper returns `ErrTsgoNotInstalled` with install guidance. `typecheck` then
+   skips TypeScript with that message (option `requireTS: true` makes it fail), `--no-typecheck`
+   skips TypeScript explicitly, and `ssr` keeps previously compiled JavaScript.
 
-`garmi run typecheck` covers Go (`go vet` + build), `.gox` TS blocks and standalone `.ts` files
-as one cacheable task. `garmi doctor` manages the `tsgo` version alongside TinyGo and gqlgen.
+TypeScript 7.1 also offers native `contentMappers` in tsconfig (with `--runExternalCode`), but
+that protocol is not documented yet, so Garmi uses the snapshot API (see R1).
+
+`garmi run typecheck` covers Go (`go vet`), `.gox` parsing and Scriggo syntax, `.gox` TS pages
+and standalone `.ts` files as one cacheable task. The TypeScript version is part of its cache
+key. `garmi doctor` reports Node.js and the TypeScript version next to TinyGo and gqlgen.
 
 ---
 
@@ -314,13 +349,13 @@ are skipped.
 | Command | Purpose | Phase |
 |---|---|---|
 | `garmi --help`, `garmi version` | Help and version | 1 |
-| `garmi new <ws> [--ai=claude,cursor,copilot,codex] [--garmi-path]` | Scaffold workspace (AI targets recorded; files provisioned in 3) | 2 (AI: 3) |
+| `garmi new <ws> [--ai=claude,cursor,copilot,codex] [--garmi-path]` | Scaffold workspace; `--ai` also writes every target's AI files | 2 (AI: 3) |
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g mobile-app\|mobile-lib\|mobile-native\|interop-flutter` | Mobile generators | 4 |
 | `garmi g migrate --from=nestjs\|express\|nextjs` | Migration generators | 4 |
-| `garmi run <task> [project...] [--skip-cache] [--parallel N] [--watch] [--affected --base ref]` | build, test, ssr, graphql, typecheck (Go + `.gox`); serve and TS typecheck in 3 | 2 (serve, TS: 3) |
+| `garmi run <task> [project...] [--skip-cache] [--parallel N] [--watch] [--affected --base ref] [--no-typecheck]` | build, test, ssr, graphql, typecheck (Go, `.gox`, TS), wasm, serve | 2 (serve, wasm, TS: 3) |
 | `garmi affected [--base=ref] [--explain]` | Projects affected by a change | 2 |
 | `garmi graph [--dot\|--json] [--validate]`, `graph deps`, `graph rdeps` | Project graph | 2 |
 | `garmi lint boundaries` | Module boundary analyzer | 2 |
@@ -328,7 +363,7 @@ are skipped.
 | `garmi list` | List projects and tasks | 2 |
 | `-C, --cwd <dir>` | Global: run as if started in `<dir>` | 2 |
 | `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, tsgo, AI tools, mobile) | 2 (mobile: 4) |
-| `garmi ai init\|sync [--check]\|add\|remove\|status\|doctor\|mcp` | AI integration lifecycle | 3 |
+| `garmi ai init [--targets] [--packs]\|sync [--check] [--force]\|add\|remove\|status\|doctor\|mcp [--http addr]` | AI integration lifecycle | 3 |
 | `garmi mobile init\|build\|dev\|run\|doctor` | Mobile workflow | 4 |
 
 **Plugins** are external binaries named `garmi-*` on `PATH` that speak a versioned JSON protocol
@@ -415,11 +450,25 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 | `go-build` | `go build -trimpath [-tags] [-ldflags] -o dist/<p>` | go |
 | `go-test` | `go test -json`, per-package summary, failing output; `--watch` | go |
 | `ssr-build` | Parses/checks every `.gox`, writes `dist/ssr/manifest.json`, runs codegen for quicktemplate/templ pages | qtc, templ |
-| `graphql-gen` | `gqlgen generate` (requires `gqlgen.yml`) | gqlgen |
-| `typecheck` | `go vet`, `.gox` parse + Scriggo syntax; TS behind `GARMI_EXPERIMENTAL_TS` (Phase 3) | go (tsgo in 3) |
-| `dev-serve`, `wasm-build` | Return a "Phase 3" error | Air, TinyGo |
+| `ssr-build` (TS) | Also transpiles `script: ts` pages into `dist/ssr/ts` | Node.js + TypeScript 7.1 |
+| `graphql-gen` | `gqlgen generate` (requires `gqlgen.yml`), then `graph/client/types.ts` from the schema | gqlgen |
+| `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go, tsgo (optional) |
+| `wasm-build` | `tinygo build -target wasm` per island → `dist/wasm`, plus `wasm_exec.js` | TinyGo |
+| `dev-serve` | Air + reverse proxy with SSE HMR + `.gox`/CSS/island watchers (long-running, never cached) | Air, TinyGo (optional) |
 
-For tools that can be pinned (gqlgen, qtc, templ), Garmi uses the binary on `PATH` if there is
+**Dev serve** (`garmi run serve`): the `dev-serve` executor writes `dist/dev/air.toml` and
+starts Air (in its own process group) with `GARMI_DEV=1` and `ADDR` set to an internal port. The
+web template's `site.FS()` then reads pages from disk, and `mvc.Options.Reload` reloads changed
+pages without restarting. A reverse proxy on `port` (default 8080) appends an HMR client to
+HTML responses (streaming is preserved) and serves Server-Sent Events at `/__garmi/hmr`.
+`reload` is sent after `.gox` changes (which also re-run `ssr-build`), island rebuilds and app
+restarts; `css` is sent after stylesheet changes. When the app is down the proxy serves a
+"restarting" page that reloads itself. Long-running executors implement
+`scheduler.LongRunning`: their output is streamed line by line with a project-coloured
+`project:task │` prefix (sub-processes `:app`, `:watch`, `:ssr`, `:wasm`). Ctrl-C/SIGTERM
+interrupts the whole process group.
+
+For tools that can be pinned (gqlgen, qtc, templ, Air), Garmi uses the binary on `PATH` if there is
 one, and otherwise runs `go run <pkg>@<pinned version>`. If neither works, the error names the
 tool and the fix.
 
@@ -451,9 +500,31 @@ transitive dependents. `--explain` prints the reason chain for every selected pr
 optional): `workspace_graph`, `affected_projects`, `task_runner` (only tasks declared in the
 project's `project.yaml`), `cache_status`, `generator_invoke`, `typecheck_gox`, `resolve_types`.
 
-**Lifecycle**: `garmi ai init`, `sync` (`--check` fails CI on drift), `add <pack>`,
-`remove <pack>`, `status`, `doctor`, `mcp`. Generated files are managed; hand edits are
-detected as drift.
+**Skill placement** avoids duplicates when tools read each other's directories. Claude Code
+uses `.claude/skills` and Codex uses `.agents/skills`. Cursor uses `.agents/skills` when Codex is
+also a target, and `.cursor/skills` otherwise. Copilot gets `.github/skills` only when neither
+Claude Code nor Codex is a target, because it discovers both directories. Rules: `.claude/rules/gox.md` (`paths:
+**/*.gox`), `.cursor/rules/gox.mdc` (`globs`), and the general rules in a managed block of
+`AGENTS.md`, which `.github/copilot-instructions.md` repeats. `CLAUDE.md` must import
+`@AGENTS.md`. MCP configuration goes to `.mcp.json` (Claude Code), `.cursor/mcp.json`,
+`.vscode/mcp.json` (Copilot, `servers`) and a `[mcp_servers.garmi]` block in
+`.codex/config.toml`.
+
+**Ownership**: every generated unit is a *fragment*: a whole file, a Markdown or TOML block
+between `garmi:ai:begin`/`garmi:ai:end` markers, one JSON key, or a required line. Content
+outside fragments belongs to the user and is preserved. `garmi-ai.lock` records each
+fragment's path, kind, target and SHA-256. A sync compares disk, lock and the rendered
+manifest. The states are `ok`, `missing`, `outdated` (Garmi or the manifest changed),
+`modified` (hand-edited; overwritten by sync), `conflict` (an existing file Garmi did not write;
+refused unless `--force`) and `stale` (no longer generated). Stale files are removed, except
+hand-edited ones, which are kept and reported.
+
+**Lifecycle**: `garmi ai init` (creates or updates the manifest, then syncs; `garmi new --ai`
+runs it too), `sync` (`--check` exits non-zero on drift for CI), `add <pack>`, `remove <pack>`,
+`status`, `doctor` (manifest, skill frontmatter: name = directory, lower-case, ≤64 chars,
+description ≤1024 chars; agent files; MCP config, where a missing config is a warning; the
+`@AGENTS.md` import; `garmi` on `PATH`; drift), and `mcp` (`--http addr` serves
+`http://addr/mcp`).
 
 ---
 
@@ -476,7 +547,7 @@ detected as drift.
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | TypeScript 7.1 snapshot API (`typescript/sync`/`async`) shape changes or is not yet stable | Med | Med | Mapper isolated in a separate process behind `pkg/tsmap`; TS mode opt-in; `--no-typecheck` fallback |
+| R1 | TypeScript 7.1 snapshot API (`typescript/sync`/`async`) shape changes or is not yet stable (verified against `typescript@7.1.0-beta`); the native tsconfig `contentMappers` + `--runExternalCode` route exists but its protocol is undocumented | Med | Med | Mapper isolated in one embedded Node.js helper behind `pkg/tsmap`; TS mode opt-in; `--no-typecheck` fallback; revisit native content mappers when documented |
 | R2 | Cited benchmarks (sqlc vs GORM ns/op, quicktemplate >20×, TinyGo 1.9×/5×) don't reproduce on our workloads | Med | Low | Treat as guidance; add `tests/bench` before making performance claims in user docs |
 | R3 | gqlgen versioning: the importable module is `github.com/99designs/gqlgen` (v0.17.x line, no `/v2` path) | High | Low | Pin the latest tagged release in Phase 2 |
 | R4 | Scriggo is a smaller project than `html/template` | Low | High | `gox.Engine` interface keeps engines swappable; golden tests pin behaviour |

@@ -1,5 +1,5 @@
 // Package executors implements the built-in task executors: go-build,
-// go-test, ssr-build, graphql-gen and typecheck.
+// go-test, ssr-build, graphql-gen, typecheck, wasm-build and dev-serve.
 package executors
 
 import (
@@ -22,7 +22,8 @@ type Tool struct {
 	Binary string
 	// Package is the Go package path for `go run pkg@version`.
 	Package string
-	// Version is the pinned version (also recorded as a tool in garmi's go.mod).
+	// Version is the pinned version (gqlgen, qtc and templ are also recorded as
+	// tools in garmi's go.mod; Air is only run with `go run`).
 	Version string
 }
 
@@ -31,6 +32,7 @@ var (
 	ToolGqlgen = Tool{Binary: "gqlgen", Package: "github.com/99designs/gqlgen", Version: "v0.17.98"}
 	ToolQtc    = Tool{Binary: "qtc", Package: "github.com/valyala/quicktemplate/qtc", Version: "v1.8.0"}
 	ToolTempl  = Tool{Binary: "templ", Package: "github.com/a-h/templ/cmd/templ", Version: "v0.3.1118"}
+	ToolAir    = Tool{Binary: "air", Package: "github.com/air-verse/air", Version: "v1.67.4"}
 )
 
 // ErrGoNotAvailable is returned when the go command is missing.
@@ -101,28 +103,6 @@ func exeSuffix() string {
 // Default returns a registry with every built-in executor.
 func Default() *scheduler.Registry {
 	return scheduler.NewRegistry(
-		GoBuild{}, GoTest{}, SSRBuild{}, GraphQLGen{}, Typecheck{},
-		Unavailable{ExecName: "dev-serve", Reason: "the dev-serve executor (Air, SSE HMR, WASM watcher) arrives in Phase 3"},
-		Unavailable{ExecName: "wasm-build", Reason: "the wasm-build executor (TinyGo islands) arrives in Phase 3"},
+		GoBuild{}, GoTest{}, SSRBuild{}, GraphQLGen{}, Typecheck{}, WasmBuild{}, DevServe{},
 	)
-}
-
-// Unavailable is a registered executor that is not implemented yet; it fails
-// with an explanation instead of an "unknown executor" error.
-type Unavailable struct {
-	ExecName string
-	Reason   string
-}
-
-// Name implements scheduler.Executor.
-func (u Unavailable) Name() string { return u.ExecName }
-
-// Prepare implements scheduler.Executor.
-func (u Unavailable) Prepare(context.Context, *scheduler.Task) (scheduler.Invocation, error) {
-	return scheduler.Invocation{}, fmt.Errorf("executor %s is not available: %s", u.ExecName, u.Reason)
-}
-
-// Execute implements scheduler.Executor.
-func (u Unavailable) Execute(context.Context, *scheduler.Task, scheduler.Invocation, io.Writer) error {
-	return fmt.Errorf("executor %s is not available: %s", u.ExecName, u.Reason)
 }

@@ -260,3 +260,6 @@ func isLayoutName(s string) bool {
 	}
 	return true
 }
+
+// IsIdentifier reports whether s is a valid island name (a Go identifier).
+func IsIdentifier(s string) bool { return isIdent(s) }

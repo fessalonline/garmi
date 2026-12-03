@@ -27,16 +27,12 @@ func newCacheCommand(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			st := readStats(dir)
+			st := scheduler.ReadStats(dir)
 			w := out(cmd)
 			fmt.Fprintf(w, "cache dir:   %s\n", dir)
 			fmt.Fprintf(w, "entries:     %d\n", len(entries))
 			fmt.Fprintf(w, "disk usage:  %s\n", humanBytes(c.DiskUsage()))
-			total := st.Hits + st.Misses
-			rate := 0.0
-			if total > 0 {
-				rate = 100 * float64(st.Hits) / float64(total)
-			}
+			rate := st.HitRate()
 			fmt.Fprintf(w, "runs:        %d\n", st.Runs)
 			fmt.Fprintf(w, "hits/misses: %d/%d (%.0f%% hit rate)\n", st.Hits, st.Misses, rate)
 			if !st.LastRun.IsZero() {

@@ -13,19 +13,14 @@ import (
 	"github.com/mfessal/garmi/pkg/gox"
 )
 
-// TSFlagEnv enables the experimental TypeScript path of the typecheck
-// executor (Phase 3: TS 7.1 content mapper via tsgo).
-const TSFlagEnv = "GARMI_EXPERIMENTAL_TS"
-
-// ErrTSTypecheckNotAvailable is returned when TypeScript checking is
-// requested before the content mapper exists.
-var ErrTSTypecheckNotAvailable = errors.New("TypeScript type checking needs the TS 7.1 content mapper (pkg/tsmap), which arrives in Phase 3; unset " + TSFlagEnv + " to skip TypeScript")
-
-// Typecheck checks Go (`go vet ./...`), every .gox file (parse, frontmatter,
-// Scriggo syntax), and — behind GARMI_EXPERIMENTAL_TS until Phase 3 — the
-// TypeScript blocks of `script: ts` pages and standalone .ts files.
+// Typecheck checks a project in one cacheable task: Go (`go vet ./...`),
+// every .gox file (parse, frontmatter, Scriggo syntax), and — through the
+// TypeScript 7.1 content mapper (pkg/tsmap) — the TypeScript of `script: ts`
+// pages and standalone .ts files.
 //
-// Options: ts (bool, same as the environment flag).
+// When TypeScript 7.1 is not installed the TypeScript part is skipped with
+// the ErrTsgoNotInstalled guidance (option requireTS: true makes it an
+// error). `garmi run --no-typecheck` or option ts: false skips it.
 type Typecheck struct{}
 
 // Name implements scheduler.Executor.
@@ -42,14 +37,12 @@ func (Typecheck) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invo
 		inv.Args = append(inv.Args, "go vet ./...")
 		inv.Extra = append(inv.Extra, id)
 	}
-	if tsEnabled(t) {
-		inv.Args = append(inv.Args, "ts")
+	if noTypecheck(t) {
+		inv.Args = append(inv.Args, "--no-typecheck")
+	} else {
+		inv.Extra = append(inv.Extra, tsIdentity(t))
 	}
 	return inv, nil
-}
-
-func tsEnabled(t *scheduler.Task) bool {
-	return t.BoolOption("ts", false) || os.Getenv(TSFlagEnv) == "1"
 }
 
 // Execute implements scheduler.Executor.
@@ -62,13 +55,12 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 		fmt.Fprintln(out, "go vet: ok")
 	}
 
-	goxFiles, err := workspace.Glob(dir, []string{"**/*.gox"})
+	goxFiles, err := workspace.Glob(dir, []string{"**/*.gox", "!dist/**"})
 	if err != nil {
 		return err
 	}
 	docs := map[string]*gox.Document{}
 	var parseErrs []error
-	tsBlocks, tsPages := 0, 0
 	for _, f := range goxFiles {
 		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
 		if err != nil {
@@ -80,10 +72,6 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 			continue
 		}
 		docs[f] = d
-		if n := len(d.ScriptBlocks()); n > 0 {
-			tsBlocks += n
-			tsPages++
-		}
 	}
 	layouts := map[string]*gox.Document{}
 	for f, d := range docs {
@@ -105,19 +93,11 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 	}
 	fmt.Fprintf(out, ".gox: %d file(s) ok\n", len(goxFiles))
 
-	tsFiles, err := workspace.Glob(dir, []string{"**/*.ts", "!**/*.d.ts"})
+	src, err := collectTS(dir, docs)
 	if err != nil {
 		return err
 	}
-	if tsBlocks == 0 && len(tsFiles) == 0 {
-		return nil
-	}
-	if !tsEnabled(t) {
-		fmt.Fprintf(out, "typescript: skipped %d <script lang=\"ts\"> block(s) in %d page(s) and %d .ts file(s); TypeScript checking arrives in Phase 3 (set %s=1 to opt in once available)\n",
-			tsBlocks, tsPages, len(tsFiles), TSFlagEnv)
-		return nil
-	}
-	return ErrTSTypecheckNotAvailable
+	return checkTS(ctx, t, src, out)
 }
 
 // cutDir strips "dir/" and ".gox" from f when f is inside dir.

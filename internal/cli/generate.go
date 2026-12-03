@@ -48,8 +48,10 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Engine, "engine", "sqlc", "persistence engine: sqlc (default), ent or gorm")
 		}},
-		"migration": {"migration <name>", cobra.ExactArgs(1), projectFlag},
-		"wire":      {"wire", cobra.NoArgs, projectFlag},
+		"migration":      {"migration <name>", cobra.ExactArgs(1), projectFlag},
+		"wire":           {"wire", cobra.NoArgs, projectFlag},
+		"graphql":        {"graphql <name>", cobra.ExactArgs(1), projectFlag},
+		"wasm-component": {"wasm-component <name>", cobra.ExactArgs(1), projectFlag},
 	}
 	for _, gen := range generators.All() {
 		s, ok := specs[gen.Name]

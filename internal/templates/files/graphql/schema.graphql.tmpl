@@ -1,0 +1,11 @@
+# [[ .Entity ]] schema. Edit, then run `garmi run graphql [[ .Project ]]` to regenerate the Go
+# code (gqlgen) and graph/client/types.ts.
+type [[ .Entity ]] {
+  id: ID!
+  name: String!
+}
+
+extend type Query {
+  [[ .ListField ]]: [[ "[" ]][[ .Entity ]]![[ "]" ]]!
+  [[ .EntityLower ]](id: ID!): [[ .Entity ]]
+}

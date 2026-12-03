@@ -32,10 +32,14 @@ with a later phase do not exist yet. Do not invent them; say which phase deliver
 | Cache health | `garmi cache stats\|clean\|verify` | 2 |
 | Toolchain check | `garmi doctor` | 2 |
 | Typecheck Go + .gox | `garmi run typecheck` | 2 |
-| Typecheck .gox TS blocks + .ts | `garmi run typecheck` | 3 |
-| Dev server with HMR | `garmi run serve` | 3 |
-| Provision / refresh AI files | `garmi ai init\|sync [--check]` | 3 |
-| Start MCP server | `garmi ai mcp` | 3 |
+| Typecheck .gox TS blocks + .ts | `garmi run typecheck` (`--no-typecheck` skips TS) | 3 |
+| Compile `script: ts` pages to JS | `garmi run ssr` (writes `dist/ssr/ts`) | 3 |
+| Dev server with HMR | `garmi run serve [app]` (Air + SSE HMR + island rebuilds) | 3 |
+| Add a GraphQL schema | `garmi g graphql <name> -p <app>`, then `garmi run graphql <app>` | 3 |
+| Add a WASM island / build islands | `garmi g wasm-component <name> -p <app>`, `garmi run wasm` (TinyGo) | 3 |
+| Provision / refresh AI files | `garmi ai init [--targets=…]`, `garmi ai sync [--check]` | 3 |
+| Packs, status, AI health | `garmi ai add\|remove <pack>`, `garmi ai status`, `garmi ai doctor` | 3 |
+| Start MCP server | `garmi ai mcp [--http addr]` | 3 |
 | Mobile workflow | `garmi mobile init\|build\|dev\|run\|doctor` | 4 |
 
 ## Never do this
@@ -54,7 +58,9 @@ with a later phase do not exist yet. Do not invent them; say which phase deliver
 - Never fake a missing toolchain (TinyGo, tsgo, gqlgen, Xcode, NDK). Return the named
   `Err…NotAvailable`/`Err…NotInstalled` error with guidance.
 - Never use `script: ts` on performance-sensitive pages.
-- Never hand-edit files managed by `garmi ai sync`. Edit `garmi-ai.yaml` or the pack, then re-sync.
+- Never hand-edit files managed by `garmi ai sync` (listed in `garmi-ai.lock`). Edit
+  `garmi-ai.yaml` or the pack, then re-sync.
+- Never run `garmi ai sync` in the Garmi repository itself; it is for workspaces.
 - Never update golden files without reviewing the diff.
 
 ## `.gox` frontmatter contract
@@ -100,7 +106,7 @@ platforms: [web]    # web (default) | ios | android  (behaviour: Phase 4)
 | Copilot | `.github/agents/*.agent.md`, `.github/skills/`, discovers `.claude/skills/` and `.agents/skills/`, `.github/copilot-instructions.md` |
 | Codex | `.agents/skills/<name>/SKILL.md`, `.codex/agents/<name>.toml`, `AGENTS.md` |
 
-## MCP tools (`garmi ai mcp`, Phase 3)
+## MCP tools (`garmi ai mcp`)
 
 | Tool | Purpose |
 |---|---|

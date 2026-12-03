@@ -19,10 +19,15 @@ internal/executors/ go-build, go-test, ssr-build, graphql-gen, typecheck
 internal/generators/ `garmi g …` generators (+ wire); templates in internal/templates
 internal/lint/      module boundary analyzer
 internal/doctor/    toolchain checks
-pkg/mvc/            .gox pages → routes, streaming SSR handlers
+internal/ai/        garmi-ai.yaml manifest, sync/lock/doctor; adapters/ (claude, cursor,
+                    copilot, codex); packs/ (embedded skills, agents, rules); mcp/ (MCP server)
+internal/graphqlts/ GraphQL SDL → TypeScript client types
+pkg/mvc/            .gox pages → routes, streaming SSR handlers, dev reload, island()
 pkg/modkit/         ModuleDef, Module, Registry; fx lifecycle hooks only
 pkg/routing/        Router (net/http ServeMux) and //go:route tag parser
-pkg/gox/            .gox frontmatter, parser, engines (scriggo, quicktemplate, templ)
+pkg/gox/            .gox frontmatter, parser, engines (scriggo, quicktemplate, templ),
+                    TS module generation and the goja runtime for `script: ts` pages
+pkg/tsmap/          TypeScript 7.1 content mapper (snapshot API via Node.js)
 pkg/uow/            explicit Unit of Work (session passed to repositories)
 pkg/observe/        slog-based structured logging
 project.md          architecture handbook

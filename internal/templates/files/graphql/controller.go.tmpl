@@ -1,0 +1,36 @@
+package graph
+
+import (
+	"net/http"
+
+	"github.com/99designs/gqlgen/graphql/handler"
+	"github.com/99designs/gqlgen/graphql/handler/transport"
+)
+
+// GraphQLController serves the GraphQL endpoint.
+type GraphQLController struct {
+	srv     *handler.Server
+	loaders LoaderFactory
+}
+
+// NewGraphQLController builds the executable schema from the root resolver.
+func NewGraphQLController(r *Resolver, loaders LoaderFactory) *GraphQLController {
+	srv := handler.New(NewExecutableSchema(Config{Resolvers: r}))
+	srv.AddTransport(transport.POST{})
+	srv.AddTransport(transport.GET{})
+	return &GraphQLController{srv: srv, loaders: loaders}
+}
+
+// Query handles GraphQL requests.
+//
+//go:route POST /graphql
+func (c *GraphQLController) Query(w http.ResponseWriter, r *http.Request) {
+	c.srv.ServeHTTP(w, r.WithContext(WithLoaders(r.Context(), c.loaders())))
+}
+
+// QueryGet handles GraphQL queries sent with GET.
+//
+//go:route GET /graphql
+func (c *GraphQLController) QueryGet(w http.ResponseWriter, r *http.Request) {
+	c.Query(w, r)
+}

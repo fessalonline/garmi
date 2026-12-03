@@ -1,4 +1,5 @@
-# Canonical AI integration manifest; rendered by `garmi ai sync` (Phase 3).
+# Canonical AI integration manifest. `garmi ai sync` renders it into each tool's
+# native layout; edit this file (or use `garmi ai add|remove`), not the generated files.
 version: 1
 
 targets: [[ if .AITargets ]][[ "[" ]][[ join .AITargets ", " ]][[ "]" ]][[ else ]][][[ end ]]
@@ -8,9 +9,19 @@ packs:
   - garmi-backend
   - garmi-frontend
   - garmi-devops
+  # - garmi-ts-templates   # opt-in, only with `script: ts` pages
+
+agents:
+  - garmi-backend-architect
+  - garmi-frontend-builder
+  - garmi-fullstack-feature
+  - garmi-release-engineer
 
 mcp:
-  transport: stdio
+  transport: stdio        # stdio | http
+  # http: { addr: "127.0.0.1:7777" }
 
 rules:
   agentsMd: managed-block
+  sources:
+    - AGENTS.md

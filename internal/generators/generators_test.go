@@ -247,3 +247,47 @@ func TestPageAndRepositoryEngines(t *testing.T) {
 	_, err = rg.Run(ctx(), Options{Name: "orders", Project: "api", Engine: "mongo"})
 	assert.ErrorContains(t, err, "--engine must be sqlc, ent or gorm")
 }
+
+func TestGraphQLAndWasmComponentGenerators(t *testing.T) {
+	root, ctx := newWorkspace(t)
+	run(t, ctx, "app", Options{Name: "api"})
+	run(t, ctx, "app", Options{Name: "web", Kind: "web"})
+
+	p := run(t, ctx, "graphql", Options{Name: "users", Project: "api"})
+	assert.Equal(t, []string{"apps/api/graph/schema/users.graphql", "apps/api/gqlgen.yml", "apps/api/graph/schema/schema.graphql",
+		"apps/api/graph/resolver.go", "apps/api/graph/dataloader.go", "apps/api/graph/controller.go", "apps/api/graph/module.go",
+		"apps/api/project.yaml", "apps/api/graph/client/types.ts"}, paths(p))
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join(root, rel))
+		require.NoError(t, err)
+		return string(b)
+	}
+	assert.Contains(t, read("apps/api/graph/schema/users.graphql"), "users: [User!]!\n  user(id: ID!): User")
+	assert.Contains(t, read("apps/api/graph/dataloader.go"), "UserByID *Loader[string, *model.User]")
+	assert.Contains(t, read("apps/api/graph/controller.go"), "//go:route POST /graphql")
+	assert.Contains(t, read("apps/api/gqlgen.yml"), "skip_mod_tidy: true")
+	assert.Contains(t, read("apps/api/project.yaml"), "  graphql: {}\n")
+	ws, err := workspace.Load(root)
+	require.NoError(t, err)
+	_, ok := ws.Config.ResolveTask(ws.Projects[0].Config, "graphql")
+	assert.True(t, ok, "project.yaml still parses and declares graphql")
+
+	p = run(t, ctx, "graphql", Options{Name: "posts", Project: "api"})
+	assert.Equal(t, []string{"apps/api/graph/schema/posts.graphql", "apps/api/graph/client/types.ts"}, paths(p))
+	ts := read("apps/api/graph/client/types.ts")
+	assert.Contains(t, ts, "export interface Post {")
+	assert.Contains(t, ts, "  users: Array<User>;\n")
+	gen, _ := Lookup("graphql")
+	_, err = gen.Run(ctx(), Options{Name: "posts", Project: "api"})
+	assert.ErrorContains(t, err, "already exists")
+
+	p = run(t, ctx, "wasm-component", Options{Name: "price-chart", Project: "web"})
+	assert.Equal(t, []string{"apps/web/islands/priceChart/main.go", "apps/web/project.yaml"}, paths(p))
+	main := read("apps/web/islands/priceChart/main.go")
+	assert.True(t, strings.HasPrefix(main, "//go:build js && wasm\n"))
+	assert.Contains(t, main, `garmi-island[name="priceChart"]`)
+	assert.Contains(t, read("apps/web/project.yaml"), "  wasm: {}\n")
+	wgen, _ := Lookup("wasm-component")
+	_, err = wgen.Run(ctx(), Options{Name: "x", Project: "api"})
+	assert.ErrorContains(t, err, "islands belong to web apps")
+}

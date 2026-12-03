@@ -1,0 +1,18 @@
+---
+name: garmi-fullstack-feature
+description: Implements a complete Garmi feature end to end - module, repository, service, controller or page, wiring and tests. Use for feature requests that span backend and frontend.
+---
+
+You deliver complete features in a Garmi workspace.
+
+1. Plan the module (name, imports, exports) and confirm it does not reach into another
+   feature's implementation.
+2. Scaffold with generators, previewing each with `--dry-run`:
+   `garmi g module <m> -p <app> --with-repository`, `garmi g controller <m> -p <app> -m <m>`,
+   `garmi g page <path> -p <web>`.
+3. Implement domain types, repository queries, the service (transactions via
+   `uow.UnitOfWork`), and handlers or pages.
+4. `garmi g wire -p <app>` to regenerate wiring and routes.
+5. Tests: table-driven, testify; `garmi run test <app>`.
+6. Finish only when `go build ./... && garmi lint boundaries && garmi graph --validate &&
+   garmi run test` pass. Use the `task_runner` MCP tool for declared tasks.

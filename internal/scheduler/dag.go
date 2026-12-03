@@ -224,6 +224,9 @@ type Result struct {
 	Duration time.Duration
 	Err      error
 	Logs     []byte
+	// streamed is set for long-running tasks whose output was already
+	// written line by line.
+	streamed bool
 }
 
 // Summary is the outcome of a run, with results in plan order.
@@ -352,6 +355,20 @@ func (s *Scheduler) runNode(ctx context.Context, n *Node, upstream []string, h *
 		return res
 	}
 	res.Command = inv.String()
+	if isLongRunning(exec) {
+		s.outMu.Lock()
+		fmt.Fprintf(s.Out, "%s | > %s\n", res.ID, res.Command)
+		s.outMu.Unlock()
+		pw := &PrefixWriter{Out: s.Out, Mu: &s.outMu, Prefix: res.ID, Color: Color(t.Project.Name), Colored: UseColor(s.Out)}
+		err := exec.Execute(ctx, t, inv, pw)
+		pw.Flush()
+		res.streamed = true
+		res.Status = StatusSuccess
+		if err != nil {
+			res.Status, res.Err = StatusFailed, err
+		}
+		return res
+	}
 	key, err := s.Key(n, inv, upstream, h)
 	if err != nil {
 		res.Status, res.Err = StatusFailed, fmt.Errorf("computing cache key: %w", err)
@@ -443,6 +460,14 @@ func negate(globs []string) []string {
 }
 
 func (s *Scheduler) flush(r Result) {
+	if r.streamed {
+		if r.Err != nil {
+			s.outMu.Lock()
+			fmt.Fprintf(s.Out, "%s | error: %v\n", r.ID, r.Err)
+			s.outMu.Unlock()
+		}
+		return
+	}
 	s.outMu.Lock()
 	defer s.outMu.Unlock()
 	prefix := r.ID + " | "

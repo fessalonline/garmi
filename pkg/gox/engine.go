@@ -27,9 +27,12 @@ var (
 	// ErrEngineMismatch is returned when a document is compiled by an engine
 	// other than the one its frontmatter selects.
 	ErrEngineMismatch = errors.New("gox: engine mismatch")
-	// ErrTSRuntimeUnavailable is returned for `script: ts` pages until the opt-in
-	// goja runtime is wired in (Phase 3).
-	ErrTSRuntimeUnavailable = errors.New("gox: `script: ts` pages need the opt-in goja TypeScript runtime, which is not available yet; use `script: go`")
+	// ErrScriptMismatch is returned when a `script: ts` page is given to a Go
+	// template engine; TypeScript pages run on the goja runtime (NewGoja).
+	ErrScriptMismatch = errors.New("gox: `script: ts` pages run on the goja runtime (gox.NewGoja), not on a Go template engine")
+	// ErrTSNotCompiled is returned when a `script: ts` page has no compiled
+	// JavaScript, or JavaScript built from a different version of the page.
+	ErrTSNotCompiled = errors.New("gox: `script: ts` page needs compiled JavaScript: run `garmi run ssr` (TypeScript 7.1 transpiles TS pages into dist/ssr/ts)")
 	// ErrUnsupported is returned for template constructs an engine cannot express.
 	ErrUnsupported = errors.New("gox: unsupported construct")
 )
@@ -39,7 +42,7 @@ func checkEngine(doc *Document, want EngineName) error {
 		return fmt.Errorf("%w: %s selects engine %q, compiled with %q", ErrEngineMismatch, doc.Name, doc.Frontmatter.Engine, want)
 	}
 	if doc.Frontmatter.Script == ScriptTS {
-		return fmt.Errorf("%s: %w", doc.Name, ErrTSRuntimeUnavailable)
+		return fmt.Errorf("%s: %w", doc.Name, ErrScriptMismatch)
 	}
 	return nil
 }

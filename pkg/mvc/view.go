@@ -4,7 +4,10 @@
 package mvc
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -32,11 +35,29 @@ type Options struct {
 	Globals map[string]any
 	// Platform keeps only pages that declare it (default "web").
 	Platform gox.Platform
+	// CompiledTS holds the JavaScript the ssr-build executor compiles from
+	// `script: ts` pages (dist/ssr/ts), at "<page path>.js" relative to the
+	// pages directory. A TS page without it is served as an error and listed
+	// in Views.Warnings.
+	CompiledTS fs.FS
+	// Reload re-reads pages, layouts and CompiledTS when they change (at most
+	// every 200ms) and serves new pages without a restart. For development
+	// (`garmi run serve`); production compiles once.
+	Reload bool
+	// Islands holds the compiled WASM islands (the wasm-build executor's
+	// dist/wasm), served at IslandsPrefix.
+	Islands fs.FS
 }
 
 // Views is a set of compiled pages.
 type Views struct {
 	Pages []*Page
+	// Warnings lists pages that cannot be served, e.g. `script: ts` pages
+	// without compiled JavaScript.
+	Warnings []string
+
+	fsys fs.FS
+	opts Options
 }
 
 // Load parses and compiles every page in fsys. Scriggo pages are compiled
@@ -64,8 +85,14 @@ func Load(fsys fs.FS, opts Options) (*Views, error) {
 	if err != nil {
 		return nil, err
 	}
-	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: byName, Globals: opts.Globals})
-	v := &Views{}
+	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: byName, Globals: withIslands(opts.Globals)})
+	ts := gox.NewGoja(gox.GojaOptions{Layouts: engine, CompiledJS: func(d *gox.Document) ([]byte, error) {
+		if opts.CompiledTS == nil {
+			return nil, fs.ErrNotExist
+		}
+		return fs.ReadFile(opts.CompiledTS, strings.TrimPrefix(d.Name, opts.PagesDir+"/")+".js")
+	}})
+	v := &Views{fsys: fsys, opts: opts}
 	seen := map[string]string{}
 	for _, rel := range sortedKeys(pages) {
 		d := pages[rel]
@@ -77,7 +104,16 @@ func Load(fsys fs.FS, opts Options) (*Views, error) {
 			return nil, fmt.Errorf("mvc: %s and %s both map to route %s", prev, rel, route)
 		}
 		seen[route] = rel
-		t, err := engine.Compile(d)
+		var t gox.Template
+		if d.Frontmatter.Script == gox.ScriptTS {
+			t, err = ts.Compile(d)
+			if errors.Is(err, gox.ErrTSNotCompiled) {
+				v.Warnings = append(v.Warnings, err.Error())
+				t, err = errTemplate{err}, nil
+			}
+		} else {
+			t, err = engine.Compile(d)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -85,6 +121,11 @@ func Load(fsys fs.FS, opts Options) (*Views, error) {
 	}
 	return v, nil
 }
+
+// errTemplate is a page that cannot render; Render returns its error.
+type errTemplate struct{ err error }
+
+func (t errTemplate) Render(context.Context, io.Writer, map[string]any) error { return t.err }
 
 func hasPlatform(ps []gox.Platform, p gox.Platform) bool {
 	for _, x := range ps {
@@ -122,7 +163,7 @@ func parseDir(fsys fs.FS, dir string, optional bool) (map[string]*gox.Document, 
 }
 
 func isNotExist(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "file does not exist") || err == fs.ErrNotExist)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 var dynamicSeg = regexp.MustCompile(`^\[([A-Za-z_][A-Za-z0-9_]*)\]$`)
