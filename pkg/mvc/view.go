@@ -1,6 +1,10 @@
-// Package mvc serves .gox pages: it loads pages and layouts from a file
-// system, compiles them once at startup, and registers one GET route per page
-// using file-system routing (pages/users/[id].gox -> /users/:id).
+// Package mvc serves .gox pages and views. It loads them from a file system
+// and compiles them once at startup.
+//
+// Pages (pages/) are file-routed: Register adds one GET route per page
+// (pages/users/[id].gox -> /users/:id). Views (views/) are never routed: a
+// controller renders one with Views.Render, passing the variables that the
+// view's ViewSet declares with their Go types (see ADR 0005).
 package mvc
 
 import (
@@ -50,28 +54,70 @@ type Options struct {
 	// Islands holds the compiled WASM islands (the wasm-build executor's
 	// dist/wasm), served at IslandsPrefix.
 	Islands fs.FS
+	// ViewsDir is the directory of controller-rendered views (default
+	// "views"); it may be missing.
+	ViewsDir string
+	// ViewSets declare, per views subdirectory, the variables its views use
+	// and their types. `garmi g wire` generates ViewSets() from every feature's
+	// exported `var Views = mvc.ViewSet{...}`.
+	ViewSets []ViewSet
+	// ViewData supplies base variables for every view (for example the
+	// layout's title), before the controller's own variables. Optional.
+	ViewData DataFunc
 }
 
-// Views is a set of compiled pages.
+// ViewSet declares the variables of the views in one directory of ViewsDir,
+// using the same rules as Options.Globals: a variable is a nil pointer to
+// its type, e.g. "product": (*Product)(nil).
+type ViewSet struct {
+	// Dir is the directory below ViewsDir, e.g. "products" for
+	// views/products/*.gox.
+	Dir string
+	// Vars maps variable names to their declarations.
+	Vars map[string]any
+}
+
+// Views is a set of compiled pages and views.
 type Views struct {
 	Pages []*Page
+	// Views maps a view name, its path below ViewsDir without ".gox"
+	// (e.g. "products/show"), to the compiled view. Route is empty.
+	Views map[string]*Page
 	// Warnings lists pages that cannot be served, e.g. `script: ts` pages
 	// without compiled JavaScript.
 	Warnings []string
 
 	fsys fs.FS
 	opts Options
+	// rl serves the latest reload in development (Options.Reload).
+	rl *reloader
 }
 
-// Load parses and compiles every page in fsys. Scriggo pages are compiled
-// with opts.Globals; quicktemplate/templ pages must be served through their
+// Load parses and compiles every page and view in fsys. Scriggo pages are
+// compiled with opts.Globals, and views with opts.Globals plus the Vars of
+// their ViewSet; quicktemplate/templ pages must be served through their
 // generated code and are rejected here.
 func Load(fsys fs.FS, opts Options) (*Views, error) {
+	v, err := load(fsys, opts)
+	if err != nil {
+		return nil, err
+	}
+	if v.opts.Reload {
+		v.rl = &reloader{views: v}
+		v.rl.fingerprint, _ = fingerprint(v.fsys, v.opts)
+	}
+	return v, nil
+}
+
+func load(fsys fs.FS, opts Options) (*Views, error) {
 	if opts.PagesDir == "" {
 		opts.PagesDir = "pages"
 	}
 	if opts.LayoutsDir == "" {
 		opts.LayoutsDir = "layouts"
+	}
+	if opts.ViewsDir == "" {
+		opts.ViewsDir = "views"
 	}
 	if opts.Platform == "" {
 		opts.Platform = gox.PlatformWeb
@@ -132,7 +178,71 @@ func Load(fsys fs.FS, opts Options) (*Views, error) {
 		}
 		v.Pages = append(v.Pages, &Page{File: rel, Route: route, Doc: d, Template: t})
 	}
+	if err := v.loadViews(byName); err != nil {
+		return nil, err
+	}
 	return v, nil
+}
+
+// loadViews compiles ViewsDir. Each view gets the app Globals plus the Vars
+// of the ViewSet whose Dir contains it.
+func (v *Views) loadViews(layouts map[string]*gox.Document) error {
+	docs, err := parseDir(v.fsys, v.opts.ViewsDir, true)
+	if err != nil {
+		return err
+	}
+	v.Views = map[string]*Page{}
+	sets := map[string]ViewSet{}
+	for _, vs := range v.opts.ViewSets {
+		dir := strings.Trim(vs.Dir, "/")
+		if dir == "" {
+			return errors.New("mvc: a ViewSet has an empty Dir")
+		}
+		if _, dup := sets[dir]; dup {
+			return fmt.Errorf("mvc: two ViewSets declare %s/%s", v.opts.ViewsDir, dir)
+		}
+		if fi, err := fs.Stat(v.fsys, path.Join(v.opts.ViewsDir, dir)); err != nil || !fi.IsDir() {
+			return fmt.Errorf("mvc: ViewSet %q: directory %s/%s not found", dir, v.opts.ViewsDir, dir)
+		}
+		for name := range vs.Vars {
+			if _, clash := v.opts.Globals[name]; clash || name == IslandVar {
+				return fmt.Errorf("mvc: ViewSet %q: variable %q is already a global", dir, name)
+			}
+		}
+		sets[dir] = vs
+	}
+	engines := map[string]*gox.Scriggo{}
+	engineFor := func(dir string) *gox.Scriggo {
+		if e, ok := engines[dir]; ok {
+			return e
+		}
+		globals := withIslands(v.opts.Globals)
+		for k, decl := range sets[dir].Vars {
+			globals[k] = decl
+		}
+		e := gox.NewScriggo(gox.ScriggoOptions{Layouts: layouts, Globals: globals})
+		engines[dir] = e
+		return e
+	}
+	for _, rel := range sortedKeys(docs) {
+		d := docs[rel]
+		if d.Frontmatter.Script == gox.ScriptTS {
+			return fmt.Errorf("mvc: view %s: `script: ts` is supported for pages only", rel)
+		}
+		dir := ""
+		for sd := range sets {
+			if strings.HasPrefix(rel, sd+"/") && len(sd) > len(dir) {
+				dir = sd
+			}
+		}
+		t, err := engineFor(dir).Compile(d)
+		if err != nil {
+			return err
+		}
+		name := strings.TrimSuffix(rel, ".gox")
+		v.Views[name] = &Page{File: rel, Doc: d, Template: t}
+	}
+	return nil
 }
 
 // errTemplate is a page that cannot render; Render returns its error.

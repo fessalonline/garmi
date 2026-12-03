@@ -88,3 +88,27 @@ func TestTSPageWithoutCompiledJS(t *testing.T) {
 	assert.Equal(t, 500, code)
 	assert.Contains(t, body, "internal server error")
 }
+
+func TestReloadServesEditedViews(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, s string, age int) {
+		p := filepath.Join(dir, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(s), 0o644))
+		at := time.Now().Add(time.Duration(age) * time.Second)
+		require.NoError(t, os.Chtimes(p, at, at))
+	}
+	write("pages/index.gox", "<p>home</p>", 0)
+	write("views/items/show.gox", "<p>v1 {{ item }}</p>", 0)
+	views, err := Load(os.DirFS(dir), Options{Reload: true, ViewSets: []ViewSet{{Dir: "items", Vars: map[string]any{"item": (*string)(nil)}}}})
+	require.NoError(t, err)
+	render := func() string {
+		rec := httptest.NewRecorder()
+		require.NoError(t, views.Render(rec, httptest.NewRequest("GET", "/", nil), "items/show", 200, map[string]any{"item": "a"}))
+		return rec.Body.String()
+	}
+	assert.Equal(t, "<p>v1 a</p>", render())
+	write("views/items/show.gox", "<p>v2 {{ item }}</p>", 5)
+	views.rl.checked = time.Time{} // skip the 200ms throttle
+	assert.Equal(t, "<p>v2 a</p>", render())
+}

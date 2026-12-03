@@ -81,3 +81,83 @@ func TestPlatformAndLayoutOverride(t *testing.T) {
 	_, err = Load(fsys, Options{Platform: "ios", Layout: "tablet"})
 	assert.ErrorContains(t, err, `layout "tablet" not found`)
 }
+
+type product struct {
+	ID   int64
+	Name string
+}
+
+func viewFS() fstest.MapFS {
+	return fstest.MapFS{
+		"layouts/main.gox":        {Data: []byte("<title>{{ title }}</title><main>{{ Content() }}</main>")},
+		"pages/index.gox":         {Data: []byte("<p>home</p>")},
+		"views/products/show.gox": {Data: []byte("---\nlayout: main\n---\n<h1>{{ product.Name }}</h1>")},
+		"views/products/list.gox": {Data: []byte("{% for _, p := range products %}<li>{{ p.ID }}</li>{% end %}")},
+		"views/plain.gox":         {Data: []byte("<p>plain {{ title }}</p>")},
+	}
+}
+
+var productViews = ViewSet{Dir: "products", Vars: map[string]any{
+	"product":  (*product)(nil),
+	"products": (*[]product)(nil),
+}}
+
+func TestRenderViews(t *testing.T) {
+	views, err := Load(viewFS(), Options{
+		Globals:  map[string]any{"title": (*string)(nil)},
+		ViewSets: []ViewSet{productViews},
+		ViewData: func(*http.Request, *Page) (map[string]any, error) {
+			return map[string]any{"title": "Shop"}, nil
+		},
+	})
+	require.NoError(t, err)
+	assert.Len(t, views.Pages, 1, "views are not routed")
+
+	tests := []struct {
+		name, view string
+		status     int
+		vars       map[string]any
+		wantCode   int
+		wantBody   string
+	}{
+		{"typed view model with layout", "products/show", 200, map[string]any{"product": product{1, "Lamp"}}, 200, "<title>Shop</title><main><h1>Lamp</h1></main>"},
+		{"slice", "products/list", 200, map[string]any{"products": []product{{1, "a"}, {2, "b"}}}, 200, "<li>1</li><li>2</li>"},
+		{"status is kept", "products/show", http.StatusUnprocessableEntity, map[string]any{"product": product{2, "x"}}, 422, "<title>Shop</title><main><h1>x</h1></main>"},
+		{"controller vars override ViewData", "plain", 200, map[string]any{"title": "Own"}, 200, "<p>plain Own</p>"},
+		{"unknown view", "products/missing", 200, nil, 500, "internal server error\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			err := views.Render(rec, httptest.NewRequest("GET", "/", nil), tc.view, tc.status, tc.vars)
+			assert.Equal(t, tc.wantCode, rec.Code)
+			assert.Equal(t, tc.wantBody, rec.Body.String())
+			assert.Equal(t, tc.wantCode == 500, err != nil)
+		})
+	}
+}
+
+func TestViewLoadErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		opts Options
+		want string
+	}{
+		{"undeclared variable", Options{Globals: map[string]any{"title": (*string)(nil)}}, "product"},
+		{"missing view set dir", Options{Globals: map[string]any{"title": (*string)(nil)}, ViewSets: []ViewSet{productViews, {Dir: "orders"}}}, `directory views/orders not found`},
+		{"var shadows a global", Options{Globals: map[string]any{"title": (*string)(nil), "product": (*string)(nil)}, ViewSets: []ViewSet{productViews}}, `"product" is already a global`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Load(viewFS(), tc.opts)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
+func TestRedirect(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Redirect(rec, httptest.NewRequest("POST", "/products", nil), "/products/1")
+	assert.Equal(t, http.StatusSeeOther, rec.Code)
+	assert.Equal(t, "/products/1", rec.Header().Get("Location"))
+}

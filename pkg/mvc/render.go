@@ -26,10 +26,8 @@ func (v *Views) Register(r *routing.Router, data DataFunc) error {
 	if err := registerIslands(r, v.opts.Islands); err != nil {
 		return err
 	}
-	if v.opts.Reload {
-		rl := &reloader{views: v, data: data}
-		rl.fingerprint, _ = fingerprint(v.fsys, v.opts)
-		return r.Fallback(rl)
+	if v.rl != nil {
+		return r.Fallback(&pageServer{rl: v.rl, data: data})
 	}
 	for _, p := range v.Pages {
 		if err := r.Handle(http.MethodGet, p.Route, v.Handler(p, data)); err != nil {
@@ -52,35 +50,100 @@ func (v *Views) Handler(p *Page, data DataFunc) http.Handler {
 			}
 			vars = d
 		}
-		if _, ok := vars[IslandVar]; !ok {
-			ir := &islandRenderer{page: p}
-			vars[IslandVar] = IslandFunc(ir.render)
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fw := &flushWriter{w: w}
-		bw := bufio.NewWriterSize(fw, 4096)
-		if err := p.Template.Render(r.Context(), bw, vars); err != nil {
-			slog.ErrorContext(r.Context(), "render", "page", p.File, "err", err)
-			if !fw.wrote {
-				msg := "internal server error"
-				if v.opts.Reload {
-					msg = err.Error() // development: show the cause
-				}
-				http.Error(w, msg, http.StatusInternalServerError)
-			}
-			return
-		}
-		_ = bw.Flush()
+		_ = v.stream(w, r, p, http.StatusOK, vars)
 	})
 }
 
-// flushWriter flushes the ResponseWriter after every chunk.
+// Render renders the view name (its path below ViewsDir without ".gox",
+// e.g. "products/show") with status and vars. Options.ViewData supplies
+// base variables first; vars override them. In development (Options.Reload)
+// it renders the latest version of the view.
+//
+// When rendering fails before anything was written, Render answers 500
+// itself; the returned error is for logging.
+func (v *Views) Render(w http.ResponseWriter, r *http.Request, name string, status int, vars map[string]any) error {
+	cur := v
+	if v.rl != nil {
+		nv, err := v.rl.current()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return err
+		}
+		cur = nv
+	}
+	p, ok := cur.Views[name]
+	if !ok {
+		err := fmt.Errorf("mvc: view %q not found in %s", name, cur.opts.ViewsDir)
+		slog.ErrorContext(r.Context(), "render", "err", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return err
+	}
+	all := map[string]any{}
+	if cur.opts.ViewData != nil {
+		base, err := cur.opts.ViewData(r, p)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "view data", "view", p.File, "err", err)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return err
+		}
+		for k, val := range base {
+			all[k] = val
+		}
+	}
+	for k, val := range vars {
+		all[k] = val
+	}
+	return cur.stream(w, r, p, status, all)
+}
+
+// Redirect answers 303 See Other, the response to a successful form POST
+// (post/redirect/get).
+func Redirect(w http.ResponseWriter, r *http.Request, url string) {
+	http.Redirect(w, r, url, http.StatusSeeOther)
+}
+
+// stream renders p into w, flushing as the template writes, so large
+// responses are sent with Transfer-Encoding: chunked.
+func (v *Views) stream(w http.ResponseWriter, r *http.Request, p *Page, status int, vars map[string]any) error {
+	if _, ok := vars[IslandVar]; !ok {
+		ir := &islandRenderer{page: p}
+		vars[IslandVar] = IslandFunc(ir.render)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fw := &flushWriter{w: w, status: status}
+	bw := bufio.NewWriterSize(fw, 4096)
+	if err := p.Template.Render(r.Context(), bw, vars); err != nil {
+		slog.ErrorContext(r.Context(), "render", "page", p.File, "err", err)
+		if !fw.wrote {
+			msg := "internal server error"
+			if v.opts.Reload {
+				msg = err.Error() // development: show the cause
+			}
+			http.Error(w, msg, http.StatusInternalServerError)
+		}
+		return err
+	}
+	if err := bw.Flush(); err != nil {
+		return err
+	}
+	if !fw.wrote {
+		w.WriteHeader(status) // empty output
+	}
+	return nil
+}
+
+// flushWriter writes the status before the first chunk and flushes the
+// ResponseWriter after every chunk.
 type flushWriter struct {
-	w     http.ResponseWriter
-	wrote bool
+	w      http.ResponseWriter
+	status int
+	wrote  bool
 }
 
 func (f *flushWriter) Write(p []byte) (int, error) {
+	if !f.wrote && f.status != 0 && f.status != http.StatusOK {
+		f.w.WriteHeader(f.status)
+	}
 	f.wrote = true
 	n, err := f.w.Write(p)
 	if fl, ok := f.w.(http.Flusher); ok {
@@ -89,11 +152,11 @@ func (f *flushWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// reloader serves pages in development, reloading them when files change.
+// reloader holds the latest Views in development, reloading them when
+// files change.
 type reloader struct {
 	mu          sync.Mutex
 	views       *Views
-	data        DataFunc
 	fingerprint uint64
 	checked     time.Time
 }
@@ -109,7 +172,7 @@ func (rl *reloader) current() (*Views, error) {
 	if err != nil || fp == rl.fingerprint {
 		return rl.views, nil
 	}
-	nv, err := Load(rl.views.fsys, rl.views.opts)
+	nv, err := load(rl.views.fsys, rl.views.opts)
 	if err != nil {
 		return nil, err
 	}
@@ -120,8 +183,14 @@ func (rl *reloader) current() (*Views, error) {
 	return nv, nil
 }
 
-func (rl *reloader) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	v, err := rl.current()
+// pageServer serves file-routed pages in development from the latest reload.
+type pageServer struct {
+	rl   *reloader
+	data DataFunc
+}
+
+func (ps *pageServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	v, err := ps.rl.current()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -135,7 +204,7 @@ func (rl *reloader) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for k, val := range params {
 				r.SetPathValue(k, val)
 			}
-			v.Handler(p, rl.data).ServeHTTP(w, r)
+			v.Handler(p, ps.data).ServeHTTP(w, r)
 			return
 		}
 	}
@@ -191,7 +260,7 @@ func fingerprint(fsys fs.FS, opts Options) (uint64, error) {
 		}
 		return err
 	}
-	for _, d := range []string{opts.PagesDir, opts.LayoutsDir} {
+	for _, d := range []string{opts.PagesDir, opts.LayoutsDir, opts.ViewsDir} {
 		if err := walk(fsys, d); err != nil {
 			return 0, err
 		}
