@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/fessalonline/garmi/pkg/gox"
 	"github.com/fessalonline/garmi/pkg/routing"
 )
 
@@ -160,4 +161,10 @@ func TestRedirect(t *testing.T) {
 	Redirect(rec, httptest.NewRequest("POST", "/products", nil), "/products/1")
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
 	assert.Equal(t, "/products/1", rec.Header().Get("Location"))
+}
+
+func TestViewsAreWebOnly(t *testing.T) {
+	views, err := Load(viewFS(), Options{Platform: gox.PlatformIOS, Globals: map[string]any{"title": (*string)(nil)}})
+	require.NoError(t, err, "views with undeclared variables are not compiled for mobile")
+	assert.Empty(t, views.Views)
 }

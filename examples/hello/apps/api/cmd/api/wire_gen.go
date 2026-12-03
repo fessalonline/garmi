@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/fessalonline/garmi/pkg/routing"
 	"hello/apps/api/greetings"
 	"hello/apps/api/users"
@@ -20,6 +22,9 @@ type Container struct {
 // Build calls every constructor of the api app explicitly, in dependency
 // order. A missing or mistyped dependency is a compile error.
 func Build(ext Externals) (*Container, error) {
+	if any(ext.Work) == nil {
+		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by users.NewService")
+	}
 	c := &Container{}
 	greetingsService := greetings.NewService()
 	c.GreetingsService = greetingsService

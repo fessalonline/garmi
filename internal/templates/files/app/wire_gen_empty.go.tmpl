@@ -2,7 +2,14 @@
 
 package main
 
+[[ if eq .Kind "web" -]]
+import (
+	"github.com/fessalonline/garmi/pkg/mvc"
+	"github.com/fessalonline/garmi/pkg/routing"
+)
+[[- else -]]
 import "github.com/fessalonline/garmi/pkg/routing"
+[[- end ]]
 
 // Container holds every provider and controller built by Build.
 type Container struct{}
@@ -18,3 +25,11 @@ func (c *Container) RegisterRoutes(r *routing.Router) error {
 	_ = r
 	return nil
 }
+[[- if eq .Kind "web" ]]
+
+// ViewSets lists the view variables every feature declares (its exported
+// Views); pass it to mvc.Load as Options.ViewSets.
+func ViewSets() []mvc.ViewSet {
+	return []mvc.ViewSet{}
+}
+[[- end ]]

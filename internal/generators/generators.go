@@ -132,6 +132,7 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 			[2]string{rel + "/site_test.go", "app/site_test.go"},
 			[2]string{rel + "/layouts/main.gox", "app/layout_main.gox"},
 			[2]string{rel + "/pages/index.gox", "app/page_index.gox"},
+			[2]string{rel + "/views/.keep", "app/views_keep"},
 		)
 	}
 	for _, f := range files {

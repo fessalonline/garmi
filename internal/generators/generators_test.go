@@ -198,6 +198,10 @@ func TestGeneratorsEndToEndPlans(t *testing.T) {
 	assert.Contains(t, wire, "usersService := users.NewService(usersRepository, ext.Work)")
 	assert.Contains(t, wire, "usersUsersController := users.NewUsersController(usersService)")
 	assert.Contains(t, wire, "users.RegisterUsersControllerRoutes(r, c.UsersController)")
+	assert.Contains(t, wire, `if any(ext.Work) == nil {
+		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by users.NewService")`)
+	assert.NotContains(t, wire, "ext.Logger", "unused externals are not checked")
+	assert.NotContains(t, wire, "ViewSets", "api apps without views get no ViewSets")
 	assert.Contains(t, paths(p), "apps/api/users/routes_gen.go")
 	assert.Contains(t, paths(p), "apps/api/api/openapi.json")
 

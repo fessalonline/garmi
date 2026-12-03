@@ -55,7 +55,8 @@ type Options struct {
 	// dist/wasm), served at IslandsPrefix.
 	Islands fs.FS
 	// ViewsDir is the directory of controller-rendered views (default
-	// "views"); it may be missing.
+	// "views"); it may be missing. Views are loaded for the web platform
+	// only.
 	ViewsDir string
 	// ViewSets declare, per views subdirectory, the variables its views use
 	// and their types. `garmi g wire` generates ViewSets() from every feature's
@@ -187,11 +188,14 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 // loadViews compiles ViewsDir. Each view gets the app Globals plus the Vars
 // of the ViewSet whose Dir contains it.
 func (v *Views) loadViews(layouts map[string]*gox.Document) error {
+	v.Views = map[string]*Page{}
+	if v.opts.Platform != gox.PlatformWeb {
+		return nil // views are web-only; mobile builds share pages/, not views/
+	}
 	docs, err := parseDir(v.fsys, v.opts.ViewsDir, true)
 	if err != nil {
 		return err
 	}
-	v.Views = map[string]*Page{}
 	sets := map[string]ViewSet{}
 	for _, vs := range v.opts.ViewSets {
 		dir := strings.Trim(vs.Dir, "/")

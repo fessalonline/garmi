@@ -1,4 +1,4 @@
-// Package web holds the pages and layouts of the web application.
+// Package web holds the pages, views and layouts of the web application.
 package web
 
 import (
@@ -12,16 +12,16 @@ import (
 	"hello/libs/shared"
 )
 
-// Files contains pages/ and layouts/.
+// Files contains pages/, views/ and layouts/.
 //
-//go:embed pages layouts
+//go:embed pages layouts all:views
 var Files embed.FS
 
 // Dev reports whether the app runs under `garmi run serve` (GARMI_DEV set).
 func Dev() bool { return os.Getenv("GARMI_DEV") != "" }
 
-// FS returns pages and layouts: read from disk in development, so edits are
-// served without a restart, and embedded otherwise.
+// FS returns pages, views and layouts: read from disk in development, so
+// edits are served without a restart, and embedded otherwise.
 func FS() fs.FS {
 	if Dev() {
 		return os.DirFS(".")

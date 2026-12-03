@@ -3,6 +3,7 @@
 package main
 
 import (
+	"github.com/fessalonline/garmi/pkg/mvc"
 	"github.com/fessalonline/garmi/pkg/routing"
 )
 
@@ -22,4 +23,10 @@ func Build(ext Externals) (*Container, error) {
 func (c *Container) RegisterRoutes(r *routing.Router) error {
 	_ = r
 	return nil
+}
+
+// ViewSets lists the view variables every feature declares (its exported
+// Views); pass it to mvc.Load as Options.ViewSets.
+func ViewSets() []mvc.ViewSet {
+	return []mvc.ViewSet{}
 }
