@@ -17,7 +17,8 @@ func newLintCommand(g *globals) *cobra.Command {
   - use of a feature's symbols that its ModuleDef does not export,
   - imports of another feature's implementation packages,
   - features that use a module without listing it in ModuleDef.Imports,
-  - imports of any feature from pkg/platform.`,
+  - imports of any feature from pkg/platform,
+  - inferred modules whose module_gen.go or new_gen.go is missing or stale.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ws, err := g.load()

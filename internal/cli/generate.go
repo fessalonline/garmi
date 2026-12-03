@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/generators"
 )
 
@@ -170,5 +174,34 @@ func applyPlan(cmd *cobra.Command, root string, plan *generators.Plan, dryRun, f
 	for _, n := range notes {
 		fmt.Fprintf(w, "note: %s\n", n)
 	}
+	if !dryRun {
+		formatWritten(w, root, res)
+	}
 	return nil
+}
+
+// formatWritten runs goimports on the Go files a generator wrote, when it is
+// already on PATH or cached (ADR 0007). Generators write complete imports,
+// so a missing goimports is not an error and nothing is installed.
+func formatWritten(w io.Writer, root string, res *generators.Result) {
+	var files []string
+	for _, list := range [][]string{res.Created, res.Updated, res.Overwritten} {
+		for _, p := range list {
+			abs := filepath.Join(root, filepath.FromSlash(p))
+			if strings.HasSuffix(p, ".go") && !executors.Generated(abs) {
+				files = append(files, abs)
+			}
+		}
+	}
+	if len(files) == 0 {
+		return
+	}
+	ctx := context.Background()
+	tool, err := executors.GoimportsCommand(ctx, io.Discard, false)
+	if err != nil {
+		return
+	}
+	if _, err := executors.RunGoimports(ctx, tool, files, false); err != nil {
+		fmt.Fprintf(w, "note: %v\n", err)
+	}
 }

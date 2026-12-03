@@ -65,7 +65,8 @@ imports them): `github.com/spf13/cobra`, `go.uber.org/fx` (lifecycle only),
 `github.com/a-h/templ` (Phase 2); `github.com/modelcontextprotocol/go-sdk`,
 `github.com/dop251/goja` (opt-in TS runtime only) (Phase 3). Air (`github.com/air-verse/air`)
 is a pinned *tool* for `garmi run serve`, run from `PATH` or with `go run`, like gqlgen/qtc/templ;
-it is not imported.
+it is not imported. So is `goimports` (`golang.org/x/tools/cmd/goimports`, ADR 0007) for
+`garmi fmt`, which installs the pinned build into the user cache on first use.
 
 ---
 
@@ -503,6 +504,7 @@ are skipped.
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g module <n> [--with-repository] [--explicit]` | Feature package whose module `garmi g wire` infers into `module_gen.go`; `--explicit` writes a `module.go` (§3) | ADR 0007 |
+| `garmi fmt [-p <project>] [--check]` | Run the pinned `goimports` on hand-written Go files (generated files are skipped); generators also run it on what they write when it is already installed | ADR 0007 |
 | `garmi g wire -p <app> [--explain]` | `wire_gen.go`, routes, OpenAPI, and inferred `module_gen.go`/`new_gen.go`; `--explain` says why each entry was inferred (§3, §4) | ADR 0007 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |

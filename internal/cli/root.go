@@ -42,6 +42,7 @@ monorepo with a project graph, affected detection and a content-addressed cache.
 		newAffectedCommand(g),
 		newGraphCommand(g),
 		newLintCommand(g),
+		newFmtCommand(g),
 		newCacheCommand(g),
 		newDoctorCommand(),
 		newListCommand(g),
