@@ -1,7 +1,7 @@
 // Package users is the users bounded context.
 package users
 
-import "garmi.dev/garmi/pkg/modkit"
+import "github.com/fessalonline/garmi/pkg/modkit"
 
 // Module declares the users feature. Other modules may use only what
 // Exports lists (enforced by `garmi lint boundaries`).

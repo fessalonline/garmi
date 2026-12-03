@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Build metadata, set with -ldflags "-X garmi.dev/garmi/internal/cli.version=…".
+// Build metadata, set with -ldflags "-X github.com/fessalonline/garmi/internal/cli.version=…".
 var (
 	version = "dev"
 	commit  = "none"

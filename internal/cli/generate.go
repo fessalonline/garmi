@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/generators"
+	"github.com/fessalonline/garmi/internal/generators"
 )
 
 func newGenerateCommand(g *globals) *cobra.Command {

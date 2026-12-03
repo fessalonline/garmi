@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"garmi.dev/garmi/pkg/routing"
+	"github.com/fessalonline/garmi/pkg/routing"
 )
 
 func TestRouteFor(t *testing.T) {

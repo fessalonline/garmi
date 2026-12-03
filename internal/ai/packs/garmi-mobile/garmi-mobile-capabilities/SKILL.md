@@ -6,7 +6,7 @@ description: Use device capabilities (share, secure storage, biometrics, geoloca
 # Device capabilities (`pkg/mobile`)
 
 ```go
-import gmobile "garmi.dev/garmi/pkg/mobile"
+import gmobile "github.com/fessalonline/garmi/pkg/mobile"
 
 func NewShareService(caps gmobile.Capabilities) *ShareService { … } // constructor injection
 

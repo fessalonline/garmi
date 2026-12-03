@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/doctor"
+	"github.com/fessalonline/garmi/internal/doctor"
 )
 
 func newDoctorCommand() *cobra.Command {

@@ -9,11 +9,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/ai"
-	"garmi.dev/garmi/internal/ai/adapters"
-	"garmi.dev/garmi/internal/ai/mcp"
-	"garmi.dev/garmi/internal/ai/packs"
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/ai"
+	"github.com/fessalonline/garmi/internal/ai/adapters"
+	"github.com/fessalonline/garmi/internal/ai/mcp"
+	"github.com/fessalonline/garmi/internal/ai/packs"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 func newAICommand(g *globals) *cobra.Command {

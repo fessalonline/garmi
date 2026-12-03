@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"context"
-	"garmi.dev/garmi/internal/doctor"
-	"garmi.dev/garmi/internal/executors"
+	"github.com/fessalonline/garmi/internal/doctor"
+	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"os/exec"

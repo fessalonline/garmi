@@ -13,7 +13,7 @@ import (
 	"sort"
 	"strings"
 
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 func init() {
@@ -432,7 +432,7 @@ func writeError(w http.ResponseWriter, err error) {
 	}
 
 	mf := newGoFile(pkg)
-	mf.imports["garmi.dev/garmi/pkg/modkit"] = true
+	mf.imports["github.com/fessalonline/garmi/pkg/modkit"] = true
 	mf.printf("// Module was migrated from %s (%s).\n", m.name, m.file)
 	if len(m.imports) > 0 {
 		mf.printf("// TODO(migrate): the NestJS module imported %s; add the matching Garmi modules to Imports.\n", strings.Join(m.imports, ", "))
@@ -834,7 +834,7 @@ func migrateExpress(ctx *Context, proj *workspace.Project, o Options) (*Plan, er
 		return nil, fmt.Errorf("migrate: no Express routes (router.get(…), app.post(…), …) found under %s", o.Source)
 	}
 	mf := newGoFile(pkg)
-	mf.imports["garmi.dev/garmi/pkg/modkit"] = true
+	mf.imports["github.com/fessalonline/garmi/pkg/modkit"] = true
 	mf.printf("// Module holds the routes migrated from %s.\nvar Module = modkit.ModuleDef{\n\tName: %q,\n\tImports: []modkit.Module{},\n\tProviders: []any{},\n\tControllers: []any{%s},\n\tExports: []any{},\n}\n",
 		filepath.ToSlash(o.Source), Kebab(module), strings.Join(controllers, ", "))
 	b, err := mf.bytes(fmt.Sprintf("// Package %s was migrated by `garmi g migrate --from=express`.\n", pkg))

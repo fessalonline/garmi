@@ -12,11 +12,11 @@ import (
 	"sort"
 	"strings"
 
-	"garmi.dev/garmi/internal/scheduler"
-	"garmi.dev/garmi/internal/workspace"
-	"garmi.dev/garmi/pkg/gox"
-	"garmi.dev/garmi/pkg/mvc"
-	"garmi.dev/garmi/pkg/tsmap"
+	"github.com/fessalonline/garmi/internal/scheduler"
+	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/mvc"
+	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // SSRBuild compiles a project's .gox pages:

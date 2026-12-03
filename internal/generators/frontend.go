@@ -8,9 +8,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"garmi.dev/garmi/internal/graphqlts"
-	"garmi.dev/garmi/internal/workspace"
-	"garmi.dev/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/internal/graphqlts"
+	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/gox"
 )
 
 // GqlgenVersion is the gqlgen module version generated GraphQL code needs.

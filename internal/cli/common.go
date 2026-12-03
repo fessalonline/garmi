@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 // globals are persistent flags shared by every command.

@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"garmi.dev/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/gox"
 )
 
 // Page is a compiled page with its route.

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 func TestNaming(t *testing.T) {
@@ -36,7 +36,7 @@ func TestNaming(t *testing.T) {
 func TestAddToModuleList(t *testing.T) {
 	src := []byte(`package users
 
-import "garmi.dev/garmi/pkg/modkit"
+import "github.com/fessalonline/garmi/pkg/modkit"
 
 var Module = modkit.ModuleDef{
 	Name:        "users",

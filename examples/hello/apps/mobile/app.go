@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"os"
 
-	"garmi.dev/garmi/pkg/gox"
-	gmobile "garmi.dev/garmi/pkg/mobile"
-	"garmi.dev/garmi/pkg/mvc"
-	"garmi.dev/garmi/pkg/routing"
+	"github.com/fessalonline/garmi/pkg/gox"
+	gmobile "github.com/fessalonline/garmi/pkg/mobile"
+	"github.com/fessalonline/garmi/pkg/mvc"
+	"github.com/fessalonline/garmi/pkg/routing"
 
 	site "hello/apps/web"
 )

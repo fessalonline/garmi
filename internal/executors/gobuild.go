@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"garmi.dev/garmi/internal/scheduler"
+	"github.com/fessalonline/garmi/internal/scheduler"
 )
 
 // GoBuild runs `go build -trimpath -o <output> <main>` in the project.

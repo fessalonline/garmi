@@ -16,7 +16,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"garmi.dev/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/gox"
 )
 
 // Page is a `script: ts` page presented to the compiler.

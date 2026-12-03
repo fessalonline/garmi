@@ -9,7 +9,7 @@ import (
 	"path"
 	"strings"
 
-	"garmi.dev/garmi/internal/ai/packs"
+	"github.com/fessalonline/garmi/internal/ai/packs"
 )
 
 // Severity of a doctor finding.

@@ -12,10 +12,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"garmi.dev/garmi/pkg/modkit"
-	"garmi.dev/garmi/pkg/observe"
-	"garmi.dev/garmi/pkg/routing"
-	"garmi.dev/garmi/pkg/uow"
+	"github.com/fessalonline/garmi/pkg/modkit"
+	"github.com/fessalonline/garmi/pkg/observe"
+	"github.com/fessalonline/garmi/pkg/routing"
+	"github.com/fessalonline/garmi/pkg/uow"
 )
 
 // Externals are the values the composition root supplies to the generated

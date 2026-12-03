@@ -8,7 +8,8 @@ Architectural changes need an accepted ADR before implementation (see
 |---|---|---|
 | [0001](0001-use-apache-2.0-license.md) | Use the Apache License 2.0 | Accepted |
 | [0002](0002-use-dco-not-cla.md) | Use the DCO, not a CLA | Accepted |
-| [0003](0003-vanity-import-path.md) | Use the vanity import path `garmi.dev/garmi` | Accepted |
+| [0003](0003-vanity-import-path.md) | Use the vanity import path `garmi.dev/garmi` | Superseded by 0004 |
+| [0004](0004-github-module-path.md) | Use the GitHub module path `github.com/fessalonline/garmi` | Accepted |
 
 ## Writing a new ADR
 

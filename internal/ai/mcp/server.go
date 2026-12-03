@@ -16,7 +16,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"garmi.dev/garmi/pkg/tsmap"
+	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // Version is reported to clients; set by the CLI.

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"garmi.dev/garmi/internal/ai/packs"
+	"github.com/fessalonline/garmi/internal/ai/packs"
 )
 
 // Codex renders OpenAI Codex files.

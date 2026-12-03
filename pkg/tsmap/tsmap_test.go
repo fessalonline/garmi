@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"garmi.dev/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/gox"
 )
 
 func TestOffsets(t *testing.T) {

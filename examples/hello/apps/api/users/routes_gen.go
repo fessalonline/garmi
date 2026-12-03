@@ -2,7 +2,7 @@
 
 package users
 
-import "garmi.dev/garmi/pkg/routing"
+import "github.com/fessalonline/garmi/pkg/routing"
 
 // RegisterUsersControllerRoutes registers the //go:route methods of UsersController.
 func RegisterUsersControllerRoutes(r *routing.Router, c *UsersController) error {

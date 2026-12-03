@@ -8,7 +8,7 @@ cached builds and AI-agent support. It takes about ten minutes.
 You need **Go 1.26 or newer** and **git**.
 
 ```sh
-go install garmi.dev/garmi/cmd/garmi@latest
+go install github.com/fessalonline/garmi/cmd/garmi@latest
 garmi version
 garmi doctor
 ```
@@ -20,8 +20,8 @@ garmi doctor
 export PATH="$PATH:$(go env GOPATH)/bin"
 ```
 
-**Before `v0.1.0` is published**, `garmi.dev/garmi` does not resolve yet. Install from a clone
-instead, and pass `--garmi-path` to `garmi new` (step 2) so the workspace uses that clone:
+To work on Garmi itself, or to build against a local copy, install from a clone instead and pass
+`--garmi-path` to `garmi new` (step 2), so the workspace's `go.work` uses that clone:
 
 ```sh
 git clone https://github.com/fessalonline/garmi
@@ -39,8 +39,6 @@ garmi new my-workspace --ai=claude
 cd my-workspace
 ```
 
-Before `v0.1.0`, add `--garmi-path <path-to-your-clone>` to `garmi new`.
-
 You get `garmi.yaml`, a `go.work`, an `apps/` directory, and the AI files for Claude Code
 (`garmi-ai.yaml`, `CLAUDE.md`, `AGENTS.md`, `.claude/`). Use `--ai=claude,cursor,copilot,codex`
 to target more tools, or leave the flag out.
@@ -49,8 +47,12 @@ to target more tools, or leave the flag out.
 
 ```sh
 garmi g app web --kind=web
+(cd apps/web && go get github.com/fessalonline/garmi@latest)
 garmi run serve web
 ```
+
+The `go get` adds the Garmi module to the app's `go.mod`; `garmi g app` prints it as a reminder.
+Skip it if you created the workspace with `--garmi-path`.
 
 The first run installs the pinned Air live-reloader into Garmi's cache directory
 (`~/.cache/garmi/tools` on Linux), so it needs the network once; later runs work offline.
@@ -78,6 +80,7 @@ Stop the server with Ctrl+C.
 
 ```sh
 garmi g app api                          # --kind=api is the default
+(cd apps/api && go get github.com/fessalonline/garmi@latest)
 garmi g module greetings -p api          # add --with-repository for a sqlc repository and UoW service
 garmi g controller hello -p api -m greetings
 garmi g wire -p api
@@ -151,4 +154,4 @@ Change `garmi-ai.yaml`, not the generated files, then run `garmi ai sync`. See
 - [Architecture](architecture.md): the module system, DI, persistence, SSR and the task graph.
 - [`examples/hello`](../examples/hello): a complete workspace with an API, a web app, a shared
   library and a mobile app.
-- [API reference](https://pkg.go.dev/garmi.dev/garmi).
+- [API reference](https://pkg.go.dev/github.com/fessalonline/garmi).

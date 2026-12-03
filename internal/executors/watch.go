@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 // Fingerprint summarizes paths, sizes and modification times of files under

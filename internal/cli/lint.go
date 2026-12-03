@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/lint"
+	"github.com/fessalonline/garmi/internal/lint"
 )
 
 func newLintCommand(g *globals) *cobra.Command {

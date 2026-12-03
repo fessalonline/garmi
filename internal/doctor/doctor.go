@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"garmi.dev/garmi/internal/executors"
-	"garmi.dev/garmi/pkg/tsmap"
+	"github.com/fessalonline/garmi/internal/executors"
+	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // Status of a check.

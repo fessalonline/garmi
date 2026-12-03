@@ -1,6 +1,6 @@
 # Garmi — Architecture and Engineering Handbook
 
-> Working name: **Project Algebra**. Product name: **Garmi**. Module path: `garmi.dev/garmi`.
+> Working name: **Project Algebra**. Product name: **Garmi**. Module path: `github.com/fessalonline/garmi`.
 > This handbook is the source of truth for architecture. `AGENTS.md` and `CLAUDE.md` are
 > operational summaries of it; if they ever disagree with this file, this file wins and the
 > others are bugs.

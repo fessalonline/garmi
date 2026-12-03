@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"garmi.dev/garmi/internal/scheduler"
-	"garmi.dev/garmi/internal/workspace"
-	"garmi.dev/garmi/pkg/tsmap"
+	"github.com/fessalonline/garmi/internal/scheduler"
+	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {

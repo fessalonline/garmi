@@ -32,11 +32,11 @@ import (
 	"strconv"
 	"strings"
 
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 // ModkitPath is the import path of the module system package.
-const ModkitPath = "garmi.dev/garmi/pkg/modkit"
+const ModkitPath = "github.com/fessalonline/garmi/pkg/modkit"
 
 // Rule identifiers.
 const (

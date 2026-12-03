@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"sync"
 
-	gmobile "garmi.dev/garmi/pkg/mobile"
+	gmobile "github.com/fessalonline/garmi/pkg/mobile"
 
 	app "hello/apps/mobile"
 )

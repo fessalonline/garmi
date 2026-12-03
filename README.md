@@ -5,7 +5,7 @@ structure: explicit feature modules, server-rendered pages written in Go, an Nx-
 and built-in AI-agent integration. The build path does not need Node.js.
 
 [![CI](https://github.com/fessalonline/garmi/actions/workflows/ci.yml/badge.svg)](https://github.com/fessalonline/garmi/actions/workflows/ci.yml)
-[![Go Reference](https://pkg.go.dev/badge/garmi.dev/garmi.svg)](https://pkg.go.dev/garmi.dev/garmi)
+[![Go Reference](https://pkg.go.dev/badge/github.com/fessalonline/garmi.svg)](https://pkg.go.dev/github.com/fessalonline/garmi)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/fessalonline/garmi/badge)](https://scorecard.dev/viewer/?uri=github.com/fessalonline/garmi)
 
@@ -31,17 +31,18 @@ Design principles:
 You need Go 1.26 or newer.
 
 ```sh
-go install garmi.dev/garmi/cmd/garmi@latest
+go install github.com/fessalonline/garmi/cmd/garmi@latest
 
 garmi new my-workspace --ai=claude
 cd my-workspace
 garmi g app web --kind=web
+(cd apps/web && go get github.com/fessalonline/garmi@latest)
 garmi run serve web          # open http://localhost:8080
 ```
 
-`garmi` is installed in `$(go env GOPATH)/bin`, so add that directory to your `PATH`. Until
-`v0.1.0` is published, install from a clone (`go install ./cmd/garmi`) and create workspaces
-with `--garmi-path <clone>`; the [quick start guide](docs/quickstart.md) has the details.
+`garmi` is installed in `$(go env GOPATH)/bin`, so add that directory to your `PATH`. Each new
+app needs the Garmi module in its `go.mod`, which is what the `go get` line does; `garmi g app`
+prints that reminder. The [quick start guide](docs/quickstart.md) has the details.
 
 Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` and
 `garmi run test` to build and test every project, using cached results where nothing changed.
@@ -68,7 +69,7 @@ A feature module (`apps/api/greetings/module.go`):
 ```go
 package greetings
 
-import "garmi.dev/garmi/pkg/modkit"
+import "github.com/fessalonline/garmi/pkg/modkit"
 
 var Module = modkit.ModuleDef{
 	Name:        "greetings",
@@ -110,13 +111,13 @@ The full example workspace is in [`examples/hello`](examples/hello).
 - [AI integration](docs/ai-integration.md)
 - [Architecture Decision Records](docs/adr/)
 - [Launch checklist](docs/launch-checklist.md)
-- [API reference on pkg.go.dev](https://pkg.go.dev/garmi.dev/garmi)
+- [API reference on pkg.go.dev](https://pkg.go.dev/github.com/fessalonline/garmi)
 
 ## Versioning
 
-Garmi follows semantic versioning. The module path is `garmi.dev/garmi`. When v2 ships, the import
-path will become `garmi.dev/garmi/v2`, as Go's semantic import versioning requires, so upgrading
-will mean updating your imports.
+Garmi follows semantic versioning. The module path is `github.com/fessalonline/garmi`. When v2
+ships, the import path will become `github.com/fessalonline/garmi/v2`, as Go's semantic import
+versioning requires, so upgrading will mean updating your imports.
 
 ## Security and project health
 

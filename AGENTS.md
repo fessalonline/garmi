@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Garmi framework and `garmi` CLI. Module `garmi.dev/garmi`, Go floor in `go.mod`. `project.md` is
-the architecture source of truth and wins over this file. Nested `AGENTS.md` files in `pkg/`,
-`pkg/gox/` and `internal/` add rules for that code, and the nearest file wins.
+Garmi framework and `garmi` CLI. Module `github.com/fessalonline/garmi`, Go floor in `go.mod`.
+`project.md` is the architecture source of truth and wins over this file. Nested `AGENTS.md`
+files in `pkg/`, `pkg/gox/` and `internal/` add rules for that code; the nearest file wins.
 
 ## Commands
 - Build, vet, test: `go build ./... && go vet ./... && go test ./...`. Also run `gofmt -l .`,

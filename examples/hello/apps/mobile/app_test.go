@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	gmobile "garmi.dev/garmi/pkg/mobile"
+	gmobile "github.com/fessalonline/garmi/pkg/mobile"
 )
 
 func TestHandler(t *testing.T) {

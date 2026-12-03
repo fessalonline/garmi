@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"garmi.dev/garmi/pkg/uow"
+	"github.com/fessalonline/garmi/pkg/uow"
 )
 
 // ErrInvalidName is returned when a name is empty.

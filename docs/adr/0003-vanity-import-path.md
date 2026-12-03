@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-12-03)
+Superseded by [0004](0004-github-module-path.md) (2026-12-03). `garmi.dev` was not acquired
+before the code was published, so the module path is `github.com/fessalonline/garmi` for now.
 
 ## Context
 

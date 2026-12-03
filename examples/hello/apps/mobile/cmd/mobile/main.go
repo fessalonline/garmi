@@ -13,9 +13,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	gmobile "garmi.dev/garmi/pkg/mobile"
-	"garmi.dev/garmi/pkg/modkit"
-	"garmi.dev/garmi/pkg/observe"
+	gmobile "github.com/fessalonline/garmi/pkg/mobile"
+	"github.com/fessalonline/garmi/pkg/modkit"
+	"github.com/fessalonline/garmi/pkg/observe"
 
 	app "hello/apps/mobile"
 )

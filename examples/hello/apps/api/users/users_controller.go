@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"garmi.dev/garmi/pkg/routing"
+	"github.com/fessalonline/garmi/pkg/routing"
 )
 
 // UsersController serves the users HTTP API. Routes are declared

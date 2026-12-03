@@ -3,7 +3,7 @@
 package main
 
 import (
-	"garmi.dev/garmi/pkg/routing"
+	"github.com/fessalonline/garmi/pkg/routing"
 	"hello/apps/api/greetings"
 	"hello/apps/api/users"
 )

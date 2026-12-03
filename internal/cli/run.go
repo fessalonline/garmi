@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"garmi.dev/garmi/internal/executors"
-	"garmi.dev/garmi/internal/scheduler"
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/executors"
+	"github.com/fessalonline/garmi/internal/scheduler"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 func newRunCommand(g *globals) *cobra.Command {

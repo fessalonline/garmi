@@ -1,34 +1,22 @@
 # Launch checklist
 
-The repository already contains everything Garmi needs to launch: licences, the vanity module
-path, community-health files, documentation, and the Scorecard and DCO workflows. The steps
+The repository already contains everything Garmi needs to launch: licences, the module path,
+community-health files, documentation, and the Scorecard and DCO workflows. The steps
 below happen **outside the repository**, and only the Lead Maintainer can do them. Do them in
 order: each step depends on the ones before it.
 
-## 1. Register the domain and serve the import path
+## 1. Make the repository public
 
-- [ ] Register **`garmi.dev`** and turn on auto-renewal. If the domain lapses, `go get` breaks
-      for anyone who doesn't have the module cached.
-- [ ] Serve it over HTTPS, which is mandatory because `.dev` is HSTS-preloaded.
-- [ ] Serve the `go-import` and `go-source` meta tags for `/garmi` and every subpath. The exact
-      HTML is in [registration.md §2](registration.md#2-serve-the-go-import-meta-tag).
-- [ ] Check that both commands print the tag:
-
-  ```sh
-  curl -s 'https://garmi.dev/garmi?go-get=1' | grep go-import
-  curl -s 'https://garmi.dev/garmi/cmd/garmi?go-get=1' | grep go-import
-  ```
-
-Until this is done, `go install garmi.dev/garmi/cmd/garmi@latest` does not resolve.
-
-## 2. Make the repository public
-
-- [ ] Create or move the repository at **`https://github.com/fessalonline/garmi`**, which is the
-      URL the meta tags, badges and docs point to.
-- [ ] Push `main` and make the repository public. The module proxy cannot fetch a private
+- [x] Create the repository at **`https://github.com/fessalonline/garmi`**, which is the module
+      path and the URL the badges and docs point to.
+- [x] Push `main` and make the repository public. The module proxy cannot fetch a private
       repository.
 
-## 3. Turn on the GitHub settings the docs rely on
+The vanity domain `garmi.dev` is deferred ([ADR 0004](adr/0004-github-module-path.md)). The
+steps for moving to it later are in
+[registration.md §5](registration.md#5-moving-to-garmidev-later).
+
+## 2. Turn on the GitHub settings the docs rely on
 
 - [ ] **Private vulnerability reporting**: *Settings → Code security → Private vulnerability
       reporting → Enable*. [SECURITY.md](../SECURITY.md) sends every report there.
@@ -43,18 +31,18 @@ The commits made before launch (up to and including `b5fd183`) are not signed of
 App and `.github/workflows/dco.yml` check only pull-request commits, so this needs no action.
 Do not enable a setting that rechecks the existing history.
 
-## 4. Tag v0.1.0 (this registers the module)
+## 3. Tag v0.1.0 (this registers the module)
 
-Tag only when all of these are true: steps 1 and 2 are done, `go.mod` declares
-`module garmi.dev/garmi`, and `LICENSE` is at the root.
+Tag only when all of these are true: step 1 is done, `go.mod` declares
+`module github.com/fessalonline/garmi`, `LICENSE` is at the root, and CI is green on `main`.
 
 - [ ] Tag and push `v0.1.0`, then ask the proxy to fetch it. The commands are in
-      [registration.md §4](registration.md#4-register-by-tagging-v010).
-- [ ] Check that `https://pkg.go.dev/garmi.dev/garmi@v0.1.0` lists the version. If not, click
+      [registration.md §3](registration.md#3-register-by-tagging-v010).
+- [ ] Check that `https://pkg.go.dev/github.com/fessalonline/garmi@v0.1.0` lists the version. If not, click
       **Request**.
 - [ ] Never move or delete a pushed tag. Fix mistakes with a new patch version.
 
-## 5. Scorecard follow-ups
+## 4. Scorecard follow-ups
 
 The [Scorecard workflow](../.github/workflows/scorecard.yml) tracks the baseline score. The
 launch already passes **License** and **Security-Policy**. These checks remain:

@@ -16,15 +16,15 @@ import (
 	"time"
 	"unicode"
 
-	"garmi.dev/garmi/internal/templates"
-	"garmi.dev/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/internal/templates"
+	"github.com/fessalonline/garmi/internal/workspace"
 )
 
 // GoVersion is written into generated go.mod and go.work files.
 const GoVersion = "1.26.0"
 
 // GarmiModule is the framework's module path.
-const GarmiModule = "garmi.dev/garmi"
+const GarmiModule = "github.com/fessalonline/garmi"
 
 // Context is the environment a generator runs in.
 type Context struct {
