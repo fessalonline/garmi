@@ -12,6 +12,7 @@ Architectural changes need an accepted ADR before implementation (see
 | [0004](0004-github-module-path.md) | Use the GitHub module path `github.com/fessalonline/garmi` | Accepted |
 | [0005](0005-controller-rendered-views-and-resource-generator.md) | Controller-rendered views and the `garmi g resource` generator | Accepted |
 | [0006](0006-middleware-config-and-adapter-generators.md) | Middleware, configuration and adapter generators | Accepted |
+| [0007](0007-convention-inferred-modules-and-page-defaults.md) | Convention-inferred modules, generated constructors and page defaults | Proposed |
 
 ## Writing a new ADR
 
