@@ -39,6 +39,10 @@ garmi g app web --kind=web
 garmi run serve web          # open http://localhost:8080
 ```
 
+`garmi` is installed in `$(go env GOPATH)/bin`, so add that directory to your `PATH`. Until
+`v0.1.0` is published, install from a clone (`go install ./cmd/garmi`) and create workspaces
+with `--garmi-path <clone>`; the [quick start guide](docs/quickstart.md) has the details.
+
 Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` and
 `garmi run test` to build and test every project, using cached results where nothing changed.
 

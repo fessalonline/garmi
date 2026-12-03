@@ -13,6 +13,21 @@ garmi version
 garmi doctor
 ```
 
+`go install` puts `garmi` in `$(go env GOPATH)/bin`, usually `~/go/bin`. If your shell answers
+`garmi: command not found`, add that directory to `PATH`, for example in `~/.bashrc`:
+
+```sh
+export PATH="$PATH:$(go env GOPATH)/bin"
+```
+
+**Before `v0.1.0` is published**, `garmi.dev/garmi` does not resolve yet. Install from a clone
+instead, and pass `--garmi-path` to `garmi new` (step 2) so the workspace uses that clone:
+
+```sh
+git clone https://github.com/fessalonline/garmi
+cd garmi && go install ./cmd/garmi
+```
+
 `garmi doctor` lists the optional toolchains: TinyGo for WASM islands, Node.js and tsgo for
 TypeScript pages, and gomobile, Xcode and the Android SDK for mobile. You don't need any of them
 for this guide.
@@ -23,6 +38,8 @@ for this guide.
 garmi new my-workspace --ai=claude
 cd my-workspace
 ```
+
+Before `v0.1.0`, add `--garmi-path <path-to-your-clone>` to `garmi new`.
 
 You get `garmi.yaml`, a `go.work`, an `apps/` directory, and the AI files for Claude Code
 (`garmi-ai.yaml`, `CLAUDE.md`, `AGENTS.md`, `.claude/`). Use `--ai=claude,cursor,copilot,codex`
@@ -35,6 +52,8 @@ garmi g app web --kind=web
 garmi run serve web
 ```
 
+The first run installs the pinned Air live-reloader into Garmi's cache directory
+(`~/.cache/garmi/tools` on Linux), so it needs the network once; later runs work offline.
 Open <http://localhost:8080>. `garmi run serve` rebuilds on change and reloads the browser. Add a
 page in another terminal:
 

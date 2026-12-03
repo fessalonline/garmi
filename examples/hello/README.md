@@ -1,5 +1,9 @@
 # hello: Garmi example workspace
 
+To run it, install the CLI from the repository root (`go install ./cmd/garmi`, with
+`$(go env GOPATH)/bin` on your `PATH`), then run `garmi run serve web` here and open
+<http://localhost:8080>.
+
 This workspace was generated with the `garmi` CLI and then edited by hand in a few places:
 `apps/api/greetings/service.go` (and its test) now use `libs/shared`, `apps/api/project.yaml`
 declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
