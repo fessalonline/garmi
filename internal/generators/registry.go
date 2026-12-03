@@ -54,6 +54,9 @@ type Options struct {
 	Bridge         string   // interop-flutter: bridge kind (ffi)
 	Template       string   // middleware: basic | guard | recover
 	Keys           []string // config: NAME:type[=default]
+	Port           string   // adapter: the port interface it implements
+	HTTP           bool     // adapter: HTTP transport configured from the module's Config
+	Replace        bool     // adapter: replace the module's current provider of the port
 }
 
 // Op is one file operation. Paths are slash-separated, relative to Root.

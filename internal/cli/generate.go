@@ -49,6 +49,13 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			moduleFlag(c, o)
 			c.Flags().StringVar(&o.Template, "template", "basic", "basic (code before and after the handler), guard (a policy port; 401/403 or a login redirect) or recover (panics become a logged 500)")
 		}},
+		"adapter": {"adapter <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			moduleFlag(c, o)
+			c.Flags().StringVar(&o.Port, "port", "", "the interface the adapter implements; created in domain.go if the module lacks it")
+			c.Flags().BoolVar(&o.HTTP, "http", false, "a JSON-over-HTTP adapter; adds <NAME>_BASE_URL and <NAME>_TIMEOUT to the module's Config")
+			c.Flags().BoolVar(&o.Replace, "replace", false, "swap out the module's current provider of the port (its file stays)")
+		}},
 		"config": {"config <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringArrayVar(&o.Keys, "key", nil, "a setting NAME:type[=default] (repeatable); types string, int, bool, duration, url, secret; no default means required")

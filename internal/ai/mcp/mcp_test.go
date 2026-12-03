@@ -150,7 +150,7 @@ func TestGraphAffectedAndGenerators(t *testing.T) {
 	res = call(t, cs, "generator_invoke", map[string]any{"generator": "workspace"}, nil)
 	assert.True(t, res.IsError)
 	res = call(t, cs, "generator_invoke", map[string]any{"generator": "nope"}, nil)
-	assert.Contains(t, text(res), "available: app")
+	assert.Contains(t, text(res), "available: adapter, app")
 }
 
 func TestTypeScriptToolsWithoutToolchain(t *testing.T) {

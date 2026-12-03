@@ -410,6 +410,19 @@ err := work.Do(ctx, func(ctx context.Context, s uow.Session) error {
 - **Composition root** is `cmd/<app>/main.go` (or generated wiring).
 - **No** three-layer `domain/application/infrastructure` directory tree.
 
+`garmi g adapter <name> -p <app> -m <module> --port <Port> [--http] [--replace]`
+([ADR 0006](docs/adr/0006-middleware-config-and-adapter-generators.md)) scaffolds the adapter
+half for anything that is not persistence (`garmi g repository` covers that). It reads the
+port's method set and writes one stub per method; each stub returns
+`fmt.Errorf("smtp.Send: %w", errors.ErrUnsupported)`, or panics with it when the method has no
+error result, so nothing fakes a result. The constructor returns the port type, so
+`garmi g wire` binds the port to this adapter, and a generated test calls every method. If
+the module has no such interface, the port is created in `domain.go` with one example method.
+`--http` adds a JSON `do` helper whose base URL and timeout come from the module's `Config`
+(`<NAME>_BASE_URL`, required, and `<NAME>_TIMEOUT`, default 10s, added through
+`garmi g config`). A module has one provider per port: a second adapter is refused unless
+`--replace` swaps the entry in `Providers` (the old file stays). Mobile apps are refused.
+
 ### 8.4 DDD-lite
 
 - **Bounded contexts** = modules. **Ubiquitous language** = domain types named in the
@@ -453,6 +466,7 @@ are skipped.
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
+| `garmi g adapter <n> -p <app> -m <module> --port <Port> [--http] [--replace]` | Adapter stubs for a port, optionally over HTTP (§8.3) | ADR 0006 |
 | `garmi g config <module> -p <app> [--key NAME:type[=default]]...` | Module settings read from the app's `Env` (§4.1) | ADR 0006 |
 | `garmi g resource <n> -p <app> [--web <web-app>]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |

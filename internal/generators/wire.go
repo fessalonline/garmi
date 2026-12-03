@@ -89,6 +89,7 @@ type parsedPkg struct {
 	name       string
 	files      []*ast.File
 	fileByName map[string]*ast.File // by base name
+	fset       *token.FileSet
 }
 
 func genWire(ctx *Context, o Options) (*Plan, error) {
@@ -283,7 +284,7 @@ func parseProject(root string, proj *workspace.Project) (map[string]*parsedPkg, 
 		pk := pkgs[ip]
 		if pk == nil {
 			wrel, _ := filepath.Rel(root, dir)
-			pk = &parsedPkg{importPath: ip, dir: filepath.ToSlash(wrel), name: f.Name.Name, fileByName: map[string]*ast.File{}}
+			pk = &parsedPkg{importPath: ip, dir: filepath.ToSlash(wrel), name: f.Name.Name, fileByName: map[string]*ast.File{}, fset: fset}
 			pkgs[ip] = pk
 		}
 		pk.files = append(pk.files, f)
