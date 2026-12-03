@@ -7,7 +7,9 @@ You deliver complete features in a Garmi workspace.
 
 1. Plan the module (name, imports, exports) and confirm it does not reach into another
    feature's implementation.
-2. Scaffold with generators, previewing each with `--dry-run`:
+2. Scaffold with generators, previewing each with `--dry-run`. For a CRUD entity start with
+   `garmi g resource <m> -p <app>` (MVC pages in a web app, JSON in an api app;
+   `-p <api> --web <web>` for both), which also wires the apps. Otherwise:
    `garmi g module <m> -p <app> --with-repository`, `garmi g controller <m> -p <app> -m <m>`,
    `garmi g page <path> -p <web>`.
 3. Implement domain types, repository queries, the service (transactions via

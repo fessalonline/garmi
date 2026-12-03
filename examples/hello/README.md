@@ -9,7 +9,8 @@ This workspace was generated with the `garmi` CLI and then edited by hand in a f
 declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
 For the mobile target, `apps/web/site.go` puts `shared.Tagline()` into the page data (so
 `apps/web/project.yaml` depends on `shared`), and `pages/index.gox` and `pages/about.gox` list
-`platforms: [web, ios, android]`.
+`platforms: [web, ios, android]`. `apps/api/project.yaml` serves the api on port 8081, where the
+web app's `orders` pages call it.
 
 ```sh
 garmi new hello --garmi-path ../..        # run from examples/
@@ -26,6 +27,7 @@ garmi g migration create_users -p api
 garmi g wire -p api
 garmi g wire -p web
 garmi mobile init mobile --web web --app-id dev.garmi.hello
+garmi g resource orders -p api --web web
 ```
 
 Checks (run from this directory):
@@ -53,6 +55,10 @@ folders are the native shells.
 --save-dev typescript@^7.1`, which needs Node.js), then run `garmi run typecheck` and
 `garmi run ssr`. The second command compiles it to `apps/web/dist/ssr/ts`. Until then, `/stats`
 returns an error that says what to run, and the other pages work.
+
+`/orders` on the web app is an MVC resource whose pages call the api's JSON `/orders`. To use it,
+run the api with a database (`garmi run serve api`, on :8081) next to `garmi run serve web`.
+Without the api, the rest of the web app works and `/orders` answers 500.
 
 `go.work` uses `../..`, so the example builds against this checkout of Garmi. The api app needs a
 database driver and `DATABASE_URL` at runtime. It builds and its tests pass without one.

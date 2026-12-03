@@ -56,6 +56,9 @@ Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` a
 - **SSR, islands and WASM**: streaming server rendering, with interactive islands compiled by
   TinyGo.
 - **Persistence**: sqlc by default (Ent and GORM are opt-in), with an explicit Unit of Work.
+- **MVC resources**: `garmi g resource products -p web` generates a wired CRUD feature:
+  repository, service, a controller that renders typed `.gox` views, forms with CSRF
+  protection, a migration and tests. In an api app it generates a JSON API instead.
 - **Nx-like CLI**: project graph, `affected`, a content-addressed task cache, and generators
   (`garmi g …`).
 - **AI integration**: skill packs for Claude Code, Cursor, Copilot and Codex, plus an MCP server

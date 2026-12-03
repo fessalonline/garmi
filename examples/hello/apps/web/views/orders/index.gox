@@ -1,0 +1,14 @@
+---
+layout: main
+---
+<h1>Orders</h1>
+<p><a href="/orders/new">New order</a></p>
+{% if len(orders) == 0 %}
+<p>No orders yet.</p>
+{% else %}
+<ul>
+{% for _, row := range orders %}
+  <li><a href="/orders/{{ row.ID }}">{{ row.Name }}</a></li>
+{% end %}
+</ul>
+{% end %}

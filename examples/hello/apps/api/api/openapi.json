@@ -19,6 +19,95 @@
         }
       }
     },
+    "/orders": {
+      "get": {
+        "operationId": "OrdersController.Index",
+        "tags": [
+          "orders"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      },
+      "post": {
+        "operationId": "OrdersController.Create",
+        "tags": [
+          "orders"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "delete": {
+        "operationId": "OrdersController.Delete",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      },
+      "get": {
+        "operationId": "OrdersController.Show",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      },
+      "put": {
+        "operationId": "OrdersController.Update",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
     "/users": {
       "post": {
         "operationId": "UsersController.Create",

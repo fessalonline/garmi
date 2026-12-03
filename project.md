@@ -116,7 +116,10 @@ g wire. DO NOT EDIT.` and are regenerated in place; hand-written files are never
 
 - `cmd/<app>/wire_gen.go`: a `Container` struct with one field per provider and controller,
   `Build(ext Externals) (*Container, error)` calling every constructor in module-import order,
-  and `(*Container).RegisterRoutes(*routing.Router) error`.
+  and `(*Container).RegisterRoutes(*routing.Router) error`. `Build` first checks that every
+  external a constructor needs is non-nil (for example `Externals.Work` when no database is
+  configured) and names the constructors that need it. In web apps it also emits
+  `ViewSets() []mvc.ViewSet`, collected from every feature's exported `var Views` (§6.1).
 - `<feature>/routes_gen.go`: `Register<Controller>Routes(r, c)` from the `//go:route` tags.
 - `<app>/api/openapi.json`: an OpenAPI 3.1 skeleton of the routes.
 
@@ -213,6 +216,42 @@ request → router → controller → view model ─┐
 - `garmi g wasm-component <name> -p <app>` scaffolds `islands/<name>/main.go` (`js && wasm`
   build tag, `syscall/js`, a `State` struct that must match the server's value) and adds the
   `wasm` task to `project.yaml`.
+
+### 6.1 Controller-rendered views (MVC)
+
+[ADR 0005](docs/adr/0005-controller-rendered-views-and-resource-generator.md). A web app has two
+kinds of templates:
+
+- **Pages** (`pages/`) are file-routed (`pages/users/[id].gox` → `GET /users/:id`) and get their
+  variables from the app's `site.Data`.
+- **Views** (`views/`) are never routed. A controller renders one with
+  `views.Render(w, r, "products/show", status, vars)`; `mvc.Redirect` answers 303 after a
+  successful POST. Views use the same layouts; `Options.ViewData` (the app's `site.Data`)
+  supplies base variables such as `title`, which the controller's `vars` override.
+
+Scriggo type-checks templates when they are compiled, so each feature declares its views'
+variables and their Go types in a `var Views = mvc.ViewSet{Dir: "products", Vars:
+{"product": (*Product)(nil), ...}}`. A view compiles with the app's `Globals` plus its set's
+`Vars`; using an undeclared variable fails at startup, not at request time. `garmi g wire`
+collects the sets into `ViewSets()`, and the web composition root loads views before `Build`
+and injects `*mvc.Views` (an external) into controllers. Views are web-only: mobile builds skip
+`views/`. Tests pass `OnlyViewSets: true` to compile just the views they declare.
+
+Web apps wrap their router in Go's `http.CrossOriginProtection`, which rejects cross-origin
+POST, PUT and DELETE requests (CSRF) using `Sec-Fetch-Site` and `Origin`. Forms use GET and
+POST only. Web apps get optional `DB` and `Work` externals, opened only when `GARMI_DB_DRIVER`
+and `DATABASE_URL` are set.
+
+`garmi g resource <name> -p <app> [--web <web-app>]` generates a wired CRUD feature:
+
+| Target | Generates |
+|---|---|
+| web app | module, sqlc repository (list/get/create/update/delete), UoW service, HTML controller, `views/<name>/{index,show,form}.gox` and their `ViewSet`, migration, tests |
+| api app | the same model with a JSON controller (201/204/400/404/422), migration, tests |
+| api app with `--web <web>` | additionally, in the web app: a `Store` port with an HTTP client adapter for the api (base URL from `<API>_URL`), an HTML controller and views; the web app holds no database code |
+
+It refuses libraries, apps that are neither api nor web, and web apps from before ADR 0005
+(naming the edits they need), then runs `garmi g wire` on every app it touched.
 
 ---
 
@@ -353,6 +392,7 @@ are skipped.
 | `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
+| `garmi g resource <n> -p <app> [--web <web-app>]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
 | `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |
 | `garmi g migrate <src> --from=nestjs\|express\|nextjs -p <app> [--module m]` | NestJS modules → `ModuleDef` packages; Express routes → controllers; Next.js pages → `.gox` | 4 |

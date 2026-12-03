@@ -10,3 +10,5 @@ tasks:
   serve:
     executor: dev-serve
     cache: false
+    options:
+      port: 8081 # the web app's orders pages call the api here (API_URL)

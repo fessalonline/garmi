@@ -107,7 +107,36 @@ ADDR=:8081 ./apps/api/dist/api
 curl localhost:8081/hello
 ```
 
-## 5. Build, test and check the workspace
+## 5. Build a resource (MVC)
+
+One command generates a complete, wired CRUD feature. In a web app it is MVC: a repository and
+service (the model), a controller, and typed `.gox` views:
+
+```sh
+garmi g resource products -p web
+```
+
+This creates `apps/web/products/` (module, sqlc repository, service, controller, tests),
+`apps/web/views/products/{index,show,form}.gox`, and a migration, then runs `garmi g wire`. The
+controller serves `/products`, `/products/new`, `/products/:id` and `/products/:id/edit`; forms
+POST, redirect on success, and re-render with errors on invalid input.
+
+The web app now needs a database: apply `apps/web/migrations/*_create_products.up.sql`, import a
+driver in `apps/web/cmd/web/drivers.go` (for example `import _ "github.com/jackc/pgx/v5/stdlib"`),
+and start it with `GARMI_DB_DRIVER` and `DATABASE_URL` set. Without them it stops with
+`Externals.Work (uow.UnitOfWork) is nil; it is needed by products.NewService`.
+
+In an api app the same command generates a JSON API instead. To keep the data in the api and
+give the web app pages that call it, generate both at once:
+
+```sh
+garmi g resource orders -p api --web web
+```
+
+The web app's `orders` module then talks to the api over HTTP (`API_URL`, default
+`http://localhost:8081`) and holds no database code.
+
+## 6. Build, test and check the workspace
 
 ```sh
 garmi list                 # projects and their tasks
@@ -126,7 +155,7 @@ garmi affected --base=main --explain
 garmi run test --affected --base main
 ```
 
-## 6. Work with AI agents
+## 7. Work with AI agents
 
 If you passed `--ai`, the agent files are already in place. The commands are:
 
@@ -139,7 +168,7 @@ garmi ai mcp               # MCP server: graph, affected, tasks, generators, .go
 Change `garmi-ai.yaml`, not the generated files, then run `garmi ai sync`. See
 [AI integration](ai-integration.md).
 
-## 7. Optional extras
+## 8. Optional extras
 
 | Want | Run |
 |---|---|

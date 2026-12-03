@@ -1,6 +1,6 @@
 ---
 name: garmi-generator
-description: Use Garmi code generators (garmi g app|module|controller|service|page|repository|migration|wire|graphql|wasm-component) safely with dry runs and conflict detection. Use before hand-writing boilerplate in a Garmi workspace.
+description: Use Garmi code generators (garmi g app|resource|module|controller|service|page|repository|migration|wire|graphql|wasm-component) safely with dry runs and conflict detection. Use before hand-writing boilerplate in a Garmi workspace.
 ---
 
 # Garmi generators
@@ -9,6 +9,7 @@ description: Use Garmi code generators (garmi g app|module|controller|service|pa
 |---|---|
 | Workspace | `garmi new <dir> [--ai=claude,cursor,copilot,codex]` |
 | App or library | `garmi g app <name> [--kind api\|web\|lib]` |
+| Wired CRUD feature | `garmi g resource <name> -p <app> [--web <web-app>]`: MVC pages in a web app, a JSON API in an api app; `--web` adds pages in a web app that call the api. It runs `garmi g wire` itself |
 | Feature module | `garmi g module <name> -p <app> [--with-repository]` |
 | Controller / service | `garmi g controller\|service <name> -p <app> -m <module>` |
 | Page | `garmi g page <path> -p <web-app>` |

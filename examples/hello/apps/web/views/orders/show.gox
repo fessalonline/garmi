@@ -1,0 +1,11 @@
+---
+layout: main
+---
+<h1>{{ order.Name }}</h1>
+<p>
+  <a href="/orders/{{ order.ID }}/edit">Edit</a> ·
+  <a href="/orders">All orders</a>
+</p>
+<form method="post" action="/orders/{{ order.ID }}/delete">
+  <button type="submit">Delete</button>
+</form>

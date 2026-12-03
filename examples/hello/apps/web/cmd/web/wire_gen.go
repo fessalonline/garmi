@@ -3,30 +3,48 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/fessalonline/garmi/pkg/mvc"
 	"github.com/fessalonline/garmi/pkg/routing"
+	"hello/apps/web/orders"
 )
 
 // Container holds every provider and controller built by Build.
 type Container struct {
+	OrdersAPIBase    orders.APIBase
+	OrdersStore      orders.Store
+	OrdersController *orders.OrdersController
 }
 
 // Build calls every constructor of the web app explicitly, in dependency
 // order. A missing or mistyped dependency is a compile error.
 func Build(ext Externals) (*Container, error) {
+	if ext.Views == nil {
+		return nil, errors.New("Externals.Views (*mvc.Views) is nil; it is needed by orders.NewOrdersController")
+	}
 	c := &Container{}
-	_ = ext
+	ordersApiBase := orders.NewAPIBase()
+	c.OrdersAPIBase = ordersApiBase
+	ordersStore := orders.NewClient(ordersApiBase)
+	c.OrdersStore = ordersStore
+	ordersOrdersController := orders.NewOrdersController(ordersStore, ext.Views)
+	c.OrdersController = ordersOrdersController
 	return c, nil
 }
 
 // RegisterRoutes registers the //go:route methods of every controller.
 func (c *Container) RegisterRoutes(r *routing.Router) error {
-	_ = r
+	if err := orders.RegisterOrdersControllerRoutes(r, c.OrdersController); err != nil {
+		return err
+	}
 	return nil
 }
 
 // ViewSets lists the view variables every feature declares (its exported
 // Views); pass it to mvc.Load as Options.ViewSets.
 func ViewSets() []mvc.ViewSet {
-	return []mvc.ViewSet{}
+	return []mvc.ViewSet{
+		orders.Views,
+	}
 }

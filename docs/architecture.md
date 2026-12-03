@@ -11,7 +11,8 @@ with a `project.yaml` that declares its tasks. Inside an app, each feature is a 
 (`modkit.ModuleDef`) that declares what it imports, provides and exports. `garmi g wire` turns the
 modules into plain constructor calls, so there is no reflection and no runtime container.
 Controllers declare routes with `//go:route` tags on `net/http`. Pages are **`.gox`** files,
-rendered by streaming SSR, with optional TinyGo **WASM islands**. Persistence uses **sqlc** by
+rendered by streaming SSR, with optional TinyGo **WASM islands**. Web apps can also be **MVC**:
+controllers render typed `.gox` **views** (`garmi g resource` generates a whole wired feature). Persistence uses **sqlc** by
 default, and an explicit **Unit of Work** session is passed to repositories. The **`garmi` CLI**
 builds a project graph, runs tasks in dependency order through a content-addressed cache, works
 out what a change affects, enforces module boundaries, and keeps AI-agent files and an MCP server
@@ -26,7 +27,7 @@ in sync with the workspace.
 | [3](../project.md#3-the-moduledef-system) | The ModuleDef system | write or change a feature module |
 | [4](../project.md#4-dependency-injection-strategy) | Dependency injection | wonder where a dependency comes from |
 | [5](../project.md#5-the-gox-format-and-engine-choices) | `.gox` format and engines | write pages or choose an engine |
-| [6](../project.md#6-ssr-islands-and-wasm-pipeline) | SSR, islands and WASM | add interactivity |
+| [6](../project.md#6-ssr-islands-and-wasm-pipeline) | SSR, islands, WASM and MVC views (§6.1) | add interactivity, or controllers that render views |
 | [7](../project.md#7-typescript-71-content-mapper-design) | TypeScript content mapper | use `script: ts` pages |
 | [8](../project.md#8-persistence-architecture) | Persistence | add repositories and transactions |
 | [9](../project.md#9-cli-reference) | CLI reference | look up a command |

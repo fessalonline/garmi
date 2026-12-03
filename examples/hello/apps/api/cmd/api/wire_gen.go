@@ -7,6 +7,7 @@ import (
 
 	"github.com/fessalonline/garmi/pkg/routing"
 	"hello/apps/api/greetings"
+	"hello/apps/api/orders"
 	"hello/apps/api/users"
 )
 
@@ -14,6 +15,9 @@ import (
 type Container struct {
 	GreetingsService    *greetings.Service
 	GreetingsController *greetings.GreetingsController
+	OrdersRepository    orders.Repository
+	OrdersService       *orders.Service
+	OrdersController    *orders.OrdersController
 	UsersRepository     users.Repository
 	UsersService        *users.Service
 	UsersController     *users.UsersController
@@ -23,13 +27,19 @@ type Container struct {
 // order. A missing or mistyped dependency is a compile error.
 func Build(ext Externals) (*Container, error) {
 	if any(ext.Work) == nil {
-		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by users.NewService")
+		return nil, errors.New("Externals.Work (uow.UnitOfWork) is nil; it is needed by orders.NewService, users.NewService")
 	}
 	c := &Container{}
 	greetingsService := greetings.NewService()
 	c.GreetingsService = greetingsService
 	greetingsGreetingsController := greetings.NewGreetingsController(greetingsService)
 	c.GreetingsController = greetingsGreetingsController
+	ordersRepository := orders.NewRepository()
+	c.OrdersRepository = ordersRepository
+	ordersService := orders.NewService(ordersRepository, ext.Work)
+	c.OrdersService = ordersService
+	ordersOrdersController := orders.NewOrdersController(ordersService)
+	c.OrdersController = ordersOrdersController
 	usersRepository := users.NewRepository()
 	c.UsersRepository = usersRepository
 	usersService := users.NewService(usersRepository, ext.Work)
@@ -42,6 +52,9 @@ func Build(ext Externals) (*Container, error) {
 // RegisterRoutes registers the //go:route methods of every controller.
 func (c *Container) RegisterRoutes(r *routing.Router) error {
 	if err := greetings.RegisterGreetingsControllerRoutes(r, c.GreetingsController); err != nil {
+		return err
+	}
+	if err := orders.RegisterOrdersControllerRoutes(r, c.OrdersController); err != nil {
 		return err
 	}
 	if err := users.RegisterUsersControllerRoutes(r, c.UsersController); err != nil {

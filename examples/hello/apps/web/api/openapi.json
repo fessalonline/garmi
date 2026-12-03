@@ -1,0 +1,137 @@
+{
+  "info": {
+    "title": "web",
+    "version": "0.0.0",
+    "x-generated-by": "garmi g wire"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/orders": {
+      "get": {
+        "operationId": "OrdersController.Index",
+        "tags": [
+          "orders"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      },
+      "post": {
+        "operationId": "OrdersController.Create",
+        "tags": [
+          "orders"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/orders/new": {
+      "get": {
+        "operationId": "OrdersController.New",
+        "tags": [
+          "orders"
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "OrdersController.Show",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      },
+      "post": {
+        "operationId": "OrdersController.Update",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/orders/{id}/delete": {
+      "post": {
+        "operationId": "OrdersController.Delete",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    },
+    "/orders/{id}/edit": {
+      "get": {
+        "operationId": "OrdersController.Edit",
+        "tags": [
+          "orders"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "response"
+          }
+        }
+      }
+    }
+  }
+}
