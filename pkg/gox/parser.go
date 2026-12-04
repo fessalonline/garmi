@@ -40,7 +40,7 @@ type Segment struct {
 	// Line and Col (1-based, Col in bytes) locate Raw in the .gox file.
 	Line, Col int
 	// ContentOffset, ContentLine and ContentCol locate Content in the .gox
-	// file; the TypeScript content mapper uses them to map diagnostics back.
+	// file; the TypeScript diagnostics mapping uses them to map diagnostics back.
 	ContentOffset           int
 	ContentLine, ContentCol int
 }

@@ -14,13 +14,14 @@ import (
 )
 
 // Typecheck checks a project in one cacheable task: Go (`go vet ./...`),
-// every .gox file (parse, frontmatter, Scriggo syntax), and — through the
-// TypeScript 7.1 content mapper (pkg/tsmap) — the TypeScript of `script: ts`
-// pages and standalone .ts files.
+// every .gox file (parse, frontmatter, Scriggo syntax), and, with the native
+// TypeScript 7.1 compiler (pkg/tsmap), the TypeScript of `script: ts` pages
+// and standalone .ts files.
 //
-// When TypeScript 7.1 is not installed the TypeScript part is skipped with
-// the ErrTsgoNotInstalled guidance (option requireTS: true makes it an
-// error). `garmi run --no-typecheck` or option ts: false skips it.
+// The first run builds the pinned compiler. When it cannot be found or built
+// the TypeScript part is skipped with the ErrTscNotAvailable guidance
+// (option requireTS: true makes it an error). `garmi run --no-typecheck` or
+// option ts: false skips it.
 type Typecheck struct{}
 
 // Name implements scheduler.Executor.
@@ -40,7 +41,7 @@ func (Typecheck) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invo
 	if noTypecheck(t) {
 		inv.Args = append(inv.Args, "--no-typecheck")
 	} else {
-		inv.Extra = append(inv.Extra, tsIdentity(t))
+		inv.Extra = append(inv.Extra, tsIdentity(ctx))
 	}
 	return inv, nil
 }

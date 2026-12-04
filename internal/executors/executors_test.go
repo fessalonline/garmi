@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,7 +18,6 @@ import (
 
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
-	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {
@@ -186,22 +186,87 @@ func TestTypecheckTypeScript(t *testing.T) {
 	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s) with 1 <script lang=\"ts\"> block(s) and 1 .ts file(s) (--no-typecheck)")
 	t.Setenv(NoTypecheckEnv, "")
 
-	// Without TypeScript 7.1 the TS part is skipped with the install guidance.
-	orig := tsmap.LookPath
-	tsmap.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	// Without the native compiler (no GARMI_TSC, no cached build, no go to
+	// build one) the TS part is skipped with the guidance.
+	real := os.Getenv(TscEnv)
+	t.Setenv(TscEnv, "")
+	origLook, origCache := LookPath, ToolCacheDir
+	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	cache := t.TempDir()
+	ToolCacheDir = func() (string, error) { return cache, nil }
 	out, err = run(nil)
 	require.NoError(t, err)
 	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s)")
-	assert.Contains(t, out, "npm install --save-dev typescript@^7.1")
+	assert.Contains(t, out, "TypeScript 7.1 (native compiler) is not available")
 	_, err = run(map[string]any{"requireTS": true})
-	assert.ErrorIs(t, err, tsmap.ErrTsgoNotInstalled)
-	tsmap.LookPath = orig
+	assert.ErrorIs(t, err, ErrTscNotAvailable)
+	LookPath, ToolCacheDir = origLook, origCache
 
-	// With the toolchain (GARMI_TYPESCRIPT or node_modules), errors are real.
-	if _, lerr := tsmap.Locate(dir, dir); lerr == nil {
-		out, err = run(nil)
-		require.Error(t, err)
-		assert.Contains(t, out, "web/app.ts:1:14: error TS2322")
+	// With a compiler (GARMI_TSC), errors are real and mapped to the sources.
+	if real == "" {
+		t.Skip("set GARMI_TSC to a TypeScript 7.1 native build to run the compiler")
+	}
+	t.Setenv(TscEnv, real)
+	out, err = run(nil)
+	require.Error(t, err)
+	assert.Contains(t, out, "web/app.ts:1:14: error TS2322")
+	assert.NotContains(t, out, "pages/x.gox", "the page is valid")
+}
+
+func TestTscCommand(t *testing.T) {
+	origLook, origCache := LookPath, ToolCacheDir
+	t.Cleanup(func() { LookPath, ToolCacheDir = origLook, origCache })
+	cache := t.TempDir()
+	ToolCacheDir = func() (string, error) { return cache, nil }
+	bin := t.TempDir()
+	// A tsc on PATH (here: anything LookPath finds) is never used.
+	LookPath = func(name string) (string, error) {
+		if name == "tsc" {
+			return filepath.Join(bin, "tsc"), nil
+		}
+		return "", exec.ErrNotFound
+	}
+	t.Setenv(TscEnv, "")
+	_, err := TscCommand(context.Background(), io.Discard, false)
+	assert.ErrorIs(t, err, ErrTscNotAvailable)
+	_, err = TscCommand(context.Background(), io.Discard, true)
+	assert.ErrorIs(t, err, ErrTscNotAvailable, "no go command to build it")
+	assert.ErrorIs(t, err, ErrGoNotAvailable)
+
+	// The pinned build in the cache.
+	pinned := filepath.Join(cache, ToolTsc.Binary+"@"+ToolTsc.Version, "tsc"+exeSuffix())
+	require.NoError(t, os.MkdirAll(filepath.Dir(pinned), 0o755))
+	require.NoError(t, os.WriteFile(pinned, []byte("#!/bin/sh\necho Version 7.1.0-beta\n"), 0o755))
+	cmd, err := TscCommand(context.Background(), io.Discard, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{pinned}, cmd)
+
+	if runtime.GOOS == "windows" {
+		t.Skip("GARMI_TSC fakes are shell scripts")
+	}
+	for _, tc := range []struct {
+		version string
+		ok      bool
+	}{{"Version 7.1.0-beta", true}, {"Version 7.2.0", true}, {"Version 5.9.3", false}, {"nonsense", false}} {
+		fake := filepath.Join(t.TempDir(), "tsc")
+		require.NoError(t, os.WriteFile(fake, []byte("#!/bin/sh\necho '"+tc.version+"'\n"), 0o755))
+		t.Setenv(TscEnv, fake)
+		cmd, err := TscCommand(context.Background(), io.Discard, false)
+		if tc.ok {
+			require.NoError(t, err, tc.version)
+			assert.Equal(t, []string{fake}, cmd)
+		} else {
+			assert.ErrorIs(t, err, ErrTscNotAvailable, tc.version)
+		}
+	}
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	for _, tc := range []struct {
+		v  string
+		ok bool
+	}{{"7.1.0-beta", true}, {"7.2.0", true}, {"8.0.0", true}, {"7.0.2", false}, {"5.9.3", false}} {
+		assert.Equal(t, tc.ok, versionAtLeast(tc.v, "7.1"), tc.v)
 	}
 }
 

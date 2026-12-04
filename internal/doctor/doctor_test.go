@@ -11,8 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/fessalonline/garmi/internal/executors"
-
-	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 type fakeProber struct {
@@ -69,7 +67,7 @@ func TestDoctorMobile(t *testing.T) {
 func TestDoctor(t *testing.T) {
 	orig := LocateTypeScript
 	t.Cleanup(func() { LocateTypeScript = orig })
-	LocateTypeScript = func() (string, string, error) { return "", "", tsmap.ErrTsgoNotInstalled }
+	LocateTypeScript = func(context.Context) (string, string, error) { return "", "", executors.ErrTscNotAvailable }
 	rs := Run(context.Background(), fakeProber{installed: map[string]string{
 		"go": "go1.26.1", "git": "git version 2.43.0", "tinygo": "tinygo version 0.34.0 linux/amd64",
 	}})
@@ -79,7 +77,7 @@ func TestDoctor(t *testing.T) {
 	gq := find(rs, "gqlgen")
 	assert.Equal(t, OK, gq.Status)
 	assert.Contains(t, gq.Detail, "go run github.com/99designs/gqlgen@v0.17.98")
-	ts := find(rs, "TypeScript 7.1 (tsgo)")
+	ts := find(rs, "TypeScript 7.1 (native compiler)")
 	assert.Equal(t, Missing, ts.Status)
 	assert.Contains(t, ts.Detail, "script: ts")
 

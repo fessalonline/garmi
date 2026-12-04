@@ -51,7 +51,7 @@ compiled Go, all explicit."*
 │  feature modules: domain types + ports │ adapters (sqlc/ent/gorm, http)  │
 │  pages/*.gox · islands/*.go (TinyGo → WASM)                              │
 ├──────────────────────────────────────────────────────────────────────────┤
-│  Go toolchain · TinyGo · gqlgen · Scriggo · quicktemplate · templ · tsgo │
+│  Go toolchain · TinyGo · gqlgen · Scriggo · quicktemplate · templ · tsc  │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -66,7 +66,9 @@ imports them): `github.com/spf13/cobra`, `go.uber.org/fx` (lifecycle only),
 `github.com/dop251/goja` (opt-in TS runtime only) (Phase 3). Air (`github.com/air-verse/air`)
 is a pinned *tool* for `garmi run serve`, run from `PATH` or with `go run`, like gqlgen/qtc/templ;
 it is not imported. So is `goimports` (`golang.org/x/tools/cmd/goimports`, ADR 0007) for
-`garmi fmt`, which installs the pinned build into the user cache on first use.
+`garmi fmt`, which installs the pinned build into the user cache on first use. The native
+TypeScript 7.1 compiler (`github.com/microsoft/TypeScript/tsc/cmd/tsc`, ADR 0008) is pinned the
+same way for `ssr` and `typecheck`; Garmi never runs a `tsc` from `PATH`.
 
 ---
 
@@ -265,7 +267,7 @@ and expressions refer to it (`{{ p.Title }}`). Scriggo-only constructs (`extends
 `import`, `show`, `raw`, `using`, `for … in …`) are rejected with their position.
 
 **TypeScript mode** (`script: ts`) is opt-in only. Server-side TS runs on goja, is type-checked
-via the TS 7.1 content mapper, is documented as **slower**, and is **excluded from
+by the native TypeScript 7.1 compiler (§7), is documented as **slower**, and is **excluded from
 performance-sensitive pages**. TS lives in `<script lang="ts">` blocks.
 
 ---
@@ -343,44 +345,45 @@ It refuses libraries, apps that are neither api nor web, and web apps from befor
 
 ---
 
-## 7. TypeScript 7.1 content-mapper design
+## 7. TypeScript 7.1 on the native compiler
 
 Used **only** when a page declares `script: ts`. In such a page, `{{ }}` and `{% %}` contain
 TypeScript; `<script lang="ts">` blocks hold module-level declarations, including an optional
-`interface Props` (default `Record<string, any>`); `raw(v)` marks trusted HTML.
+`interface Props` (default `Record<string, any>`); `raw(v)` marks trusted HTML. Everything runs
+on Go: the compiler is the Go port of TypeScript (ADR 0008), and Node.js is not used.
 
 1. **Generate** (`pkg/gox`, `GenerateTS`): the page becomes one TypeScript module. Script
    blocks are copied verbatim, then comes `export function render(props: Props, __out: GoxOut)`
    with text as `__out.text("…")`, expressions as `__out.expr((…))` and statements verbatim,
    then a prelude declaring `GoxOut` and `raw`. Every copied range is recorded as a mapping, so
    positions map both ways (`ToSource`, `ToGenerated`).
-2. **Check** (`pkg/tsmap`): a Node.js helper (embedded, run with `node -e`) drives the
-   TypeScript 7.1 **snapshot API** (`typescript/sync`, backed by the native `tsgo` compiler).
-   Pages are presented as virtual files (`<page>.gox.ts`) through the API's file-system
-   callbacks; everything else falls through to the real file system. The session lives as long
-   as the process and updates its snapshot incrementally (`fileNotifications.changed`,
-   `ensurePrograms`). Compiler options use the numeric enum values the API expects.
-3. **Map back**: diagnostics (0-based line, UTF-16 column) are converted to `.gox` line and byte
-   column. Errors inside generated scaffolding point at the nearest mapped range.
-4. **Run**: `garmi run ssr` transpiles each TS page with `transpileModule` (CommonJS, ES2017)
-   into `dist/ssr/ts/<page>.js`, whose first line is `// garmi:gox-sha256=<source hash>`.
-   At request time `pkg/gox`'s goja engine runs it from a pool of VMs; output is HTML-escaped
-   unless wrapped in `raw()`, and a Scriggo layout (`Scriggo.CompileLayout`) can wrap the result.
-   A missing or stale file yields `ErrTSNotCompiled`: `mvc.Load` lists the page in
-   `Views.Warnings` and the page returns 500, so nothing silently serves outdated code.
-5. **Expose**: `garmi run typecheck` and the MCP tools `typecheck_gox` and `resolve_types`.
-6. **Absent toolchain**: Node.js plus a `typescript>=7.1` package (found by walking up
-   `node_modules`, or `GARMI_TYPESCRIPT`; `GARMI_TSGO` overrides the binary). If either is
-   missing, the mapper returns `ErrTsgoNotInstalled` with install guidance. `typecheck` then
-   skips TypeScript with that message (option `requireTS: true` makes it fail), `--no-typecheck`
-   skips TypeScript explicitly, and `ssr` keeps previously compiled JavaScript.
-
-TypeScript 7.1 also offers native `contentMappers` in tsconfig (with `--runExternalCode`), but
-that protocol is not documented yet, so Garmi uses the snapshot API (see R1).
+2. **Compile** (`pkg/tsmap`): the modules are written to `dist/ts/gox/<page>.gox.ts`, next to
+   `dist/ts/tsconfig.json` (strict, `target: es2017`, `module: commonjs`, `lib: ["es2017"]`,
+   `types: []`, `noEmitOnError`) and `dist/ts/garmi.d.ts`. One `tsc -p dist/ts/tsconfig.json
+   --pretty false` run checks them together with the project's `.ts` files.
+3. **Map back**: `tsc` reports `file(line,col): error TSnnnn: message` (UTF-16 columns). Lines
+   in a generated module are converted to `.gox` line and byte column; errors inside generated
+   scaffolding point at the nearest mapped range. Other files keep their own positions.
+4. **Run**: `garmi run ssr` compiles the pages with emit and writes `dist/ssr/ts/<page>.js`,
+   whose first line is `// garmi:gox-sha256=<source hash>`. At request time `pkg/gox`'s goja
+   engine runs it from a pool of VMs; output is HTML-escaped unless wrapped in `raw()`, and a
+   Scriggo layout (`Scriggo.CompileLayout`) can wrap the result. A missing or stale file yields
+   `ErrTSNotCompiled`: `mvc.Load` lists the page in `Views.Warnings` and the page returns 500,
+   so nothing silently serves outdated code.
+5. **Expose**: `garmi run typecheck` and the MCP tool `typecheck_gox`. `resolve_types` moves
+   to the compiler's language server (`tsc --lsp --stdio`, ADR 0008) and reports that it is
+   unavailable until then.
+6. **The compiler** is `executors.ToolTsc` (TypeScript `7.1.0-beta`, pinned by commit). The
+   first `ssr` or `typecheck` run builds it with `go install` into the user tool cache (about a
+   minute). The build needs Go 1.27, which the go command downloads when `GOTOOLCHAIN=auto`, the
+   default. `GARMI_TSC` may name another native build reporting 7.1 or later. When none can be
+   found or built, the error is `ErrTscNotAvailable`: `typecheck` skips TypeScript with that
+   message (option `requireTS: true` makes it fail), `--no-typecheck` skips TypeScript
+   explicitly, and `ssr` keeps previously compiled JavaScript.
 
 `garmi run typecheck` covers Go (`go vet`), `.gox` parsing and Scriggo syntax, `.gox` TS pages
-and standalone `.ts` files as one cacheable task. The TypeScript version is part of its cache
-key. `garmi doctor` reports Node.js and the TypeScript version next to TinyGo and gqlgen.
+and standalone `.ts` files as one cacheable task. The compiler version is part of the cache keys
+of `typecheck` and `ssr`. `garmi doctor` reports the cached compiler and its version.
 
 ---
 
@@ -521,7 +524,7 @@ are skipped.
 | `garmi cache stats\|clean\|verify` | Cache observability and defect detection | 2 |
 | `garmi list` | List projects and tasks | 2 |
 | `-C, --cwd <dir>` | Global: run as if started in `<dir>` | 2 |
-| `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, tsgo, AI tools, mobile) | 2 (mobile: 4) |
+| `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, TypeScript 7.1, AI tools, mobile) | 2 (mobile: 4) |
 | `garmi ai init [--targets] [--packs]\|sync [--check] [--force]\|add\|remove\|status\|doctor\|mcp [--http addr]` | AI integration lifecycle | 3 |
 | `garmi mobile init <n>\|build --platform p [proj]\|dev [proj]\|run --platform p [proj]\|doctor [--platform p]` | Mobile workflow (build = `ios`/`android` task; run = build + adb / simctl install and launch) | 4 |
 
@@ -609,9 +612,9 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 | `go-build` | `go build -trimpath -buildvcs=false [-tags] [-ldflags] [-buildmode] -o dist/<p>` (no VCS stamp: the git revision is not a cache input; stamp versions with `-ldflags -X`) | go |
 | `go-test` | `go test -json`, per-package summary, failing output; `--watch` | go |
 | `ssr-build` | Parses/checks every `.gox`, writes `dist/ssr/manifest.json`, runs codegen for quicktemplate/templ pages | qtc, templ |
-| `ssr-build` (TS) | Also transpiles `script: ts` pages into `dist/ssr/ts` | Node.js + TypeScript 7.1 |
+| `ssr-build` (TS) | Also compiles `script: ts` pages into `dist/ssr/ts` with the native TypeScript 7.1 compiler | go (builds the pinned `tsc`) |
 | `graphql-gen` | `gqlgen generate` (requires `gqlgen.yml`), then `graph/client/types.ts` from the schema | gqlgen |
-| `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go, tsgo (optional) |
+| `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go (pinned `tsc`, optional) |
 | `wasm-build` | `tinygo build -target wasm` per island → `dist/wasm`, plus `wasm_exec.js` | TinyGo |
 | `dev-serve` | Air + reverse proxy with SSE HMR + `.gox`/CSS/island watchers (long-running, never cached) | Air, TinyGo (optional) |
 | `mobile-build` | Checks every prerequisite first, then `gomobile bind` → `dist/mobile/{android/garmi.aar,ios/Garmi.xcframework}` and Gradle `assembleDebug` / XcodeGen + `xcodebuild` (simulator); `mode: bind` stops after bind, `mode: native` needs `goxui` (never cached) | gomobile, Android SDK + NDK r26+, JDK 11+, Gradle, Xcode 15+, XcodeGen |
@@ -742,7 +745,7 @@ not converted. The output always compiles and wires (`garmi g wire`).
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | TypeScript 7.1 snapshot API (`typescript/sync`/`async`) shape changes or is not yet stable (verified against `typescript@7.1.0-beta`); the native tsconfig `contentMappers` + `--runExternalCode` route exists but its protocol is undocumented | Med | Med | Mapper isolated in one embedded Node.js helper behind `pkg/tsmap`; TS mode opt-in; `--no-typecheck` fallback; revisit native content mappers when documented |
+| R1 | TypeScript 7.1 is pinned to a beta commit (`7.1.0-beta`, a pseudo-version: the tag is not a Go module version), and building it needs Go 1.27 while Garmi's floor is 1.26 | Med | Med | One line (`ToolTsc.Version`) moves the pin, reviewed like a dependency upgrade; `GOTOOLCHAIN=auto` fetches Go 1.27; `ErrTscNotAvailable` and `--no-typecheck` when it cannot; TS mode opt-in (ADR 0008) |
 | R2 | Cited benchmarks (sqlc vs GORM ns/op, quicktemplate >20×, TinyGo 1.9×/5×) don't reproduce on our workloads | Med | Low | Treat as guidance; add `tests/bench` before making performance claims in user docs |
 | R3 | gqlgen versioning: the importable module is `github.com/99designs/gqlgen` (v0.17.x line, no `/v2` path) | High | Low | Pin the latest tagged release in Phase 2 |
 | R4 | Scriggo is a smaller project than `html/template` | Low | High | `gox.Engine` interface keeps engines swappable; golden tests pin behaviour |

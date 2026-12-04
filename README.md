@@ -22,7 +22,7 @@ Design principles:
 - **Go as the template language.** Pages are `.gox` files: HTML with Go expressions, compiled and
   type-checked like the rest of your code.
 - **No Node.js in the build path.** Building, testing, SSR and caching are all Go. TypeScript is
-  opt-in for individual pages.
+  opt-in for individual pages and compiled by the Go port of TypeScript 7.1.
 - **Built for agents.** Workspaces ship skill packs and an MCP server, so AI coding tools follow
   the same rules as your team.
 
@@ -330,7 +330,7 @@ transitive dependent.
 
 ### `garmi doctor`
 
-`garmi doctor` checks the Go, TinyGo, gqlgen, Air, tsgo, codegen and AI tool installations. It
+`garmi doctor` checks the Go, TinyGo, gqlgen, Air, TypeScript 7.1 compiler, codegen and AI tool installations. It
 has no flags.
 
 ### `garmi ai`

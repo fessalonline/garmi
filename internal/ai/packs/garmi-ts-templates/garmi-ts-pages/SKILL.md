@@ -24,7 +24,9 @@ const upper = (s: string): string => s.toUpperCase();
 - `{{ }}` and `{% %}` contain TypeScript; page data is `props` (typed by `interface Props`).
 - Script blocks are module-level: they run once per VM, not per request.
 - No `import` of runtime modules (goja has no module loader).
-- `garmi run ssr` transpiles the page with TypeScript 7.1 to `dist/ssr/ts`; the runtime
-  refuses stale JavaScript. `garmi run typecheck` reports errors at .gox line/column.
-- Requires Node.js and `typescript@^7.1` in the workspace; without them typecheck skips
-  TypeScript with an install hint, and `--no-typecheck` skips it explicitly.
+- `garmi run ssr` compiles the page with the native TypeScript 7.1 compiler to
+  `dist/ssr/ts`; the runtime refuses stale JavaScript. `garmi run typecheck` reports errors
+  at .gox line/column.
+- No Node.js: the first `ssr`/`typecheck` builds the pinned compiler with `go install` (Go 1.27
+  via `GOTOOLCHAIN=auto`). If it cannot, typecheck skips TypeScript with the reason, and
+  `--no-typecheck` skips it explicitly.

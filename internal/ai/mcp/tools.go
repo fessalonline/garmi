@@ -38,7 +38,7 @@ func (s *Server) register(srv *sdk.Server) {
 		Description: "Run a garmi generator: app, module, controller, service, resource, page, repository, migration, wire, graphql, wasm-component. resource creates a wired CRUD feature (MVC pages in a web app, a JSON API in an api app; web adds pages calling the api). Use dryRun first; existing files that differ are never overwritten."},
 		s.generatorInvoke)
 	sdk.AddTool(srv, &sdk.Tool{Name: "typecheck_gox",
-		Description: "Type-check the TypeScript of `script: ts` .gox pages and .ts files with the TypeScript 7.1 content mapper; diagnostics use .gox line/column. Also reports .gox parse errors."},
+		Description: "Type-check the TypeScript of `script: ts` .gox pages and .ts files with the native TypeScript 7.1 compiler (no Node.js); diagnostics use .gox line/column. Also reports .gox parse errors."},
 		s.typecheckGox)
 	sdk.AddTool(srv, &sdk.Tool{Name: "resolve_types",
 		Description: "TypeScript type at a 1-based line and column of a `script: ts` .gox page (workspace-relative path)."},
@@ -357,21 +357,19 @@ type typecheckOut struct {
 
 type projectTS struct {
 	project *workspace.Project
-	pages   []*tsmap.Page
+	ts      *tsmap.Project
 	byFile  map[string]*tsmap.Page // workspace-relative .gox path
-	tsFiles []string
 	parse   []string
 }
 
-func collect(ws *workspace.Workspace, p *workspace.Project) (*projectTS, error) {
-	out := &projectTS{project: p, byFile: map[string]*tsmap.Page{}}
+func collect(p *workspace.Project) (*projectTS, error) {
+	out := &projectTS{project: p, ts: &tsmap.Project{Dir: p.Dir}, byFile: map[string]*tsmap.Page{}}
 	files, err := workspace.Glob(p.Dir, []string{"**/*.gox", "!dist/**"})
 	if err != nil {
 		return nil, err
 	}
 	for _, f := range files {
-		abs := filepath.Join(p.Dir, filepath.FromSlash(f))
-		src, err := os.ReadFile(abs)
+		src, err := os.ReadFile(filepath.Join(p.Dir, filepath.FromSlash(f)))
 		if err != nil {
 			return nil, err
 		}
@@ -384,12 +382,12 @@ func collect(ws *workspace.Workspace, p *workspace.Project) (*projectTS, error) 
 		if doc.Frontmatter.Script != gox.ScriptTS {
 			continue
 		}
-		page, err := tsmap.NewPage(doc, abs, rel)
+		page, err := tsmap.NewPage(doc, p.Dir, f, rel)
 		if err != nil {
 			out.parse = append(out.parse, err.Error())
 			continue
 		}
-		out.pages = append(out.pages, page)
+		out.ts.Pages = append(out.ts.Pages, page)
 		out.byFile[rel] = page
 	}
 	ts, err := workspace.Glob(p.Dir, []string{"**/*.ts", "!**/*.d.ts", "!dist/**"})
@@ -397,45 +395,12 @@ func collect(ws *workspace.Workspace, p *workspace.Project) (*projectTS, error) 
 		return nil, err
 	}
 	for _, f := range ts {
-		out.tsFiles = append(out.tsFiles, filepath.Join(p.Dir, filepath.FromSlash(f)))
+		out.ts.Files = append(out.ts.Files, filepath.Join(p.Dir, filepath.FromSlash(f)))
 	}
 	return out, nil
 }
 
-// session returns the (incremental) mapper process of a project.
-func (s *Server) session(ctx context.Context, ws *workspace.Workspace, p *workspace.Project) (*tsmap.Session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess, ok := s.sessions[p.Dir]; ok {
-		return sess, nil
-	}
-	tc, err := tsmap.Locate(p.Dir, ws.Root)
-	if err != nil {
-		return nil, err
-	}
-	// The process outlives this request; it is stopped by Close.
-	sess, err := tsmap.Start(context.WithoutCancel(ctx), tc, p.Dir)
-	if err != nil {
-		return nil, err
-	}
-	s.sessions[p.Dir] = sess
-	return sess, nil
-}
-
-func (s *Server) check(ctx context.Context, ws *workspace.Workspace, pt *projectTS) (*tsmap.Checker, []tsmap.Diagnostic, error) {
-	sess, err := s.session(ctx, ws, pt.project)
-	if err != nil {
-		return nil, nil, err
-	}
-	c := &tsmap.Checker{Session: sess}
-	diags, err := c.Check(pt.pages, pt.tsFiles, func(f string) string {
-		if r, err := filepath.Rel(ws.Root, f); err == nil {
-			return filepath.ToSlash(r)
-		}
-		return f
-	})
-	return c, diags, err
-}
+func (pt *projectTS) empty() bool { return len(pt.ts.Pages) == 0 && len(pt.ts.Files) == 0 }
 
 func (s *Server) typecheckGox(ctx context.Context, _ *sdk.CallToolRequest, in typecheckIn) (*sdk.CallToolResult, typecheckOut, error) {
 	ws, err := workspace.Load(s.Root)
@@ -451,22 +416,36 @@ func (s *Server) typecheckGox(ctx context.Context, _ *sdk.CallToolRequest, in ty
 		projects = []*workspace.Project{p}
 	}
 	out := typecheckOut{ParseErrors: []string{}, Diagnostics: []tsmap.Diagnostic{}}
+	var tsc []string
 	for _, p := range projects {
-		pt, err := collect(ws, p)
+		pt, err := collect(p)
 		if err != nil {
 			return nil, typecheckOut{}, err
 		}
 		out.ParseErrors = append(out.ParseErrors, pt.parse...)
-		if len(pt.pages) == 0 && len(pt.tsFiles) == 0 {
+		if pt.empty() {
 			continue
 		}
-		c, diags, err := s.check(ctx, ws, pt)
+		if tsc == nil {
+			if tsc, err = executors.TscCommand(ctx, s.Log, true); err != nil {
+				return nil, typecheckOut{}, err
+			}
+			out.TypeScript = executors.TscVersionLabel
+			if v, err := executors.TscVersion(ctx, tsc); err == nil {
+				out.TypeScript = v
+			}
+		}
+		diags, err := pt.ts.Compile(ctx, tsc, false)
 		if err != nil {
 			return nil, typecheckOut{}, err
 		}
-		out.TypeScript = c.Session.Toolchain().Version
-		out.Pages += len(pt.pages)
-		out.TSFiles += len(pt.tsFiles)
+		for i := range diags {
+			if diags[i].File != "" && !strings.HasPrefix(diags[i].File, p.Rel+"/") {
+				diags[i].File = p.Rel + "/" + diags[i].File
+			}
+		}
+		out.Pages += len(pt.ts.Pages)
+		out.TSFiles += len(pt.ts.Files)
 		out.Diagnostics = append(out.Diagnostics, diags...)
 	}
 	return nil, out, nil
@@ -482,33 +461,12 @@ type resolveOut struct {
 	Type string `json:"type"`
 }
 
-func (s *Server) resolveTypes(ctx context.Context, _ *sdk.CallToolRequest, in resolveIn) (*sdk.CallToolResult, resolveOut, error) {
-	ws, err := workspace.Load(s.Root)
-	if err != nil {
-		return nil, resolveOut{}, err
-	}
-	file := filepath.ToSlash(filepath.Clean(in.File))
-	p, ok := ws.OwnerOf(file)
-	if !ok {
-		return nil, resolveOut{}, fmt.Errorf("%s is not inside a project", in.File)
-	}
-	pt, err := collect(ws, p)
-	if err != nil {
-		return nil, resolveOut{}, err
-	}
-	page, ok := pt.byFile[file]
-	if !ok {
-		return nil, resolveOut{}, fmt.Errorf("%s is not a `script: ts` .gox page", in.File)
-	}
-	c, _, err := s.check(ctx, ws, pt)
-	if err != nil {
-		return nil, resolveOut{}, err
-	}
-	t, err := c.TypeAt(page, in.Line, in.Column)
-	if err != nil {
-		return nil, resolveOut{}, err
-	}
-	return nil, resolveOut{Type: t}, nil
+// errResolveUnavailable is returned until resolve_types runs on the native
+// compiler's language server (ADR 0008, step 6).
+var errResolveUnavailable = errors.New("resolve_types is not available in this build: it is moving to the native TypeScript 7.1 language server (ADR 0008); use typecheck_gox for diagnostics")
+
+func (s *Server) resolveTypes(context.Context, *sdk.CallToolRequest, resolveIn) (*sdk.CallToolResult, resolveOut, error) {
+	return nil, resolveOut{}, errResolveUnavailable
 }
 
 // --- helpers --------------------------------------------------------------------------

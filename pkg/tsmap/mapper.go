@@ -1,17 +1,26 @@
-// Package tsmap is the TypeScript 7.1 content mapper for .gox files.
+// Package tsmap compiles and type-checks the TypeScript of a Garmi project
+// with the native TypeScript 7.1 compiler (ADR 0008), without Node.js.
 //
-// A `script: ts` page becomes a virtual TypeScript module (gox.GenerateTS):
-// the page's <script lang="ts"> blocks plus a render function that holds its
-// {{ }} and {% %} code. The virtual module is presented to the TypeScript
-// 7.1 snapshot API (typescript/sync) through host filesystem callbacks, in a
-// separate Node.js process (Session), and diagnostics are mapped back to
-// .gox line/column. The same process transpiles pages for the goja runtime.
+// A `script: ts` page becomes a TypeScript module (gox.GenerateTS): the
+// page's <script lang="ts"> blocks plus a render function that holds its
+// {{ }} and {% %} code. The module is written to dist/ts/gox/<page>.gox.ts
+// and compiled with the project's .ts files in one `tsc -p` run;
+// diagnostics in a generated module are mapped back to the .gox line and
+// column.
 package tsmap
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -19,22 +28,162 @@ import (
 	"github.com/fessalonline/garmi/pkg/gox"
 )
 
+// Project-relative paths of the files tsmap writes.
+const (
+	// GenDir holds the generated modules of `script: ts` pages.
+	GenDir = "dist/ts/gox"
+	// ConfigFile is the tsconfig.json of the project's TypeScript.
+	ConfigFile = "dist/ts/tsconfig.json"
+	// DeclFile declares the "garmi" module (gox.TSDeclarations).
+	DeclFile = "dist/ts/garmi.d.ts"
+	// OutDir receives the compiled CommonJS modules.
+	OutDir = "dist/ssr/ts"
+)
+
 // Page is a `script: ts` page presented to the compiler.
 type Page struct {
 	// Display is the name used in diagnostics, e.g. "pages/stats.gox".
 	Display string
-	// VirtualPath is the absolute path of the virtual module: <page>.gox.ts.
-	VirtualPath string
-	Module      *gox.TSModule
+	// Rel is the project-relative path of the .gox file.
+	Rel string
+	// Path is the absolute path of the generated module:
+	// <project>/dist/ts/gox/<rel>.ts.
+	Path   string
+	Module *gox.TSModule
 }
 
-// NewPage builds the virtual module of doc, whose file is at absPath.
-func NewPage(doc *gox.Document, absPath, display string) (*Page, error) {
+// NewPage builds the module of doc, whose file is rel (slash-separated,
+// relative to projectDir).
+func NewPage(doc *gox.Document, projectDir, rel, display string) (*Page, error) {
 	m, err := gox.GenerateTS(doc)
 	if err != nil {
 		return nil, err
 	}
-	return &Page{Display: display, VirtualPath: absPath + ".ts", Module: m}, nil
+	return &Page{
+		Display: display,
+		Rel:     rel,
+		Path:    filepath.Join(projectDir, filepath.FromSlash(GenDir), filepath.FromSlash(rel)+".ts"),
+		Module:  m,
+	}, nil
+}
+
+// Project is the TypeScript of one Garmi project, compiled as one program.
+type Project struct {
+	// Dir is the absolute project directory.
+	Dir   string
+	Pages []*Page
+	// Files are absolute paths of the project's .ts files.
+	Files []string
+}
+
+// Config is the tsconfig.json Garmi compiles with. Templates run in goja,
+// so the target is ES2017 and modules are CommonJS; `types: []` keeps
+// @types packages out, and the lib declarations are those embedded in the
+// compiler.
+func (p *Project) Config() ([]byte, error) {
+	cfgDir := filepath.Join(p.Dir, filepath.FromSlash(filepath.Dir(ConfigFile)))
+	rel := func(abs string) string {
+		r, err := filepath.Rel(cfgDir, abs)
+		if err != nil {
+			return filepath.ToSlash(abs)
+		}
+		return filepath.ToSlash(r)
+	}
+	files := []string{filepath.Base(DeclFile)}
+	for _, pg := range p.Pages {
+		files = append(files, rel(pg.Path))
+	}
+	for _, f := range p.Files {
+		files = append(files, rel(f))
+	}
+	sort.Strings(files[1:])
+	cfg := map[string]any{
+		"compilerOptions": map[string]any{
+			"strict":                           true,
+			"target":                           "es2017",
+			"module":                           "commonjs",
+			"lib":                              []string{"es2017"},
+			"types":                            []string{},
+			"skipLibCheck":                     true,
+			"noEmitOnError":                    true,
+			"newLine":                          "lf",
+			"rootDir":                          rel(p.Dir),
+			"outDir":                           rel(filepath.Join(p.Dir, filepath.FromSlash(OutDir))),
+			"forceConsistentCasingInFileNames": true,
+		},
+		"files": files,
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// Write writes the generated page modules, the "garmi" declarations and
+// tsconfig.json. Modules of pages that no longer exist are removed.
+func (p *Project) Write() error {
+	if err := os.RemoveAll(filepath.Join(p.Dir, filepath.FromSlash(GenDir))); err != nil {
+		return err
+	}
+	write := func(path string, b []byte) error {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(path, b, 0o644)
+	}
+	for _, pg := range p.Pages {
+		if err := write(pg.Path, []byte(pg.Module.Source)); err != nil {
+			return err
+		}
+	}
+	if err := write(filepath.Join(p.Dir, filepath.FromSlash(DeclFile)), []byte(gox.TSDeclarations)); err != nil {
+		return err
+	}
+	cfg, err := p.Config()
+	if err != nil {
+		return err
+	}
+	return write(filepath.Join(p.Dir, filepath.FromSlash(ConfigFile)), cfg)
+}
+
+// Emitted returns the absolute path of the JavaScript compiled from a
+// source file of the project (a page's generated module or a .ts file).
+func (p *Project) Emitted(src string) string {
+	r, err := filepath.Rel(p.Dir, src)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(p.Dir, filepath.FromSlash(OutDir), strings.TrimSuffix(r, ".ts")+".js")
+}
+
+// Compile writes the project (Write) and runs `tsc -p dist/ts/tsconfig.json
+// --pretty false`, with --noEmit unless emit is set. tsc is the command
+// that runs the compiler. It returns the diagnostics in .gox and .ts
+// coordinates; with errors, nothing is emitted (noEmitOnError).
+func (p *Project) Compile(ctx context.Context, tsc []string, emit bool) ([]Diagnostic, error) {
+	if err := p.Write(); err != nil {
+		return nil, err
+	}
+	args := append(append([]string{}, tsc[1:]...), "-p", filepath.FromSlash(ConfigFile), "--pretty", "false")
+	if !emit {
+		args = append(args, "--noEmit")
+	}
+	cmd := exec.CommandContext(ctx, tsc[0], args...)
+	cmd.Dir = p.Dir
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	runErr := cmd.Run()
+	diags := ParseDiagnostics(out.String(), p.Dir, p.Pages)
+	var exit *exec.ExitError
+	switch {
+	case runErr == nil:
+		return diags, nil
+	case errors.As(runErr, &exit) && len(diags) > 0:
+		return diags, nil
+	default:
+		return nil, fmt.Errorf("tsc: %w: %s", runErr, strings.TrimSpace(out.String()))
+	}
 }
 
 // Diagnostic is a TypeScript diagnostic in .gox (or .ts) coordinates.
@@ -51,113 +200,98 @@ type Diagnostic struct {
 }
 
 func (d Diagnostic) String() string {
-	s := fmt.Sprintf("%s:%d:%d: %s TS%d: %s", d.File, d.Line, d.Col, d.Severity, d.Code, d.Message)
+	var s string
+	if d.File == "" {
+		s = fmt.Sprintf("%s TS%d: %s", d.Severity, d.Code, d.Message)
+	} else {
+		s = fmt.Sprintf("%s:%d:%d: %s TS%d: %s", d.File, d.Line, d.Col, d.Severity, d.Code, d.Message)
+	}
 	if d.Generated {
 		s += " (in generated page code)"
 	}
 	return s
 }
 
-func severity(category int) string {
-	switch category {
-	case 0:
-		return "warning"
-	case 1:
-		return "error"
-	case 2:
-		return "suggestion"
-	}
-	return "message"
-}
+var (
+	diagLine   = regexp.MustCompile(`^(.+)\((\d+),(\d+)\): (error|warning|message|suggestion) TS(\d+): (.*)$`)
+	globalLine = regexp.MustCompile(`^(error|warning|message) TS(\d+): (.*)$`)
+)
 
-// Checker type-checks pages and standalone .ts files in one program.
-type Checker struct {
-	Session *Session
-	// Options defaults to DefaultCheckOptions.
-	Options CompilerOptions
-}
-
-// Check returns the diagnostics of pages and tsFiles (absolute paths);
-// display maps a .ts path to its name in diagnostics.
-func (c *Checker) Check(pages []*Page, tsFiles []string, display func(string) string) ([]Diagnostic, error) {
-	opts := c.Options
-	if opts == nil {
-		opts = DefaultCheckOptions
-	}
+// ParseDiagnostics parses `tsc --pretty false` output. File names are
+// resolved against dir; positions in a page's generated module are mapped
+// back to its .gox file, and other files are shown relative to dir.
+// Indented lines continue the previous message.
+func ParseDiagnostics(output, dir string, pages []*Page) []Diagnostic {
 	byPath := map[string]*Page{}
-	var files []VirtualFile
-	var roots []string
 	for _, p := range pages {
-		byPath[p.VirtualPath] = p
-		files = append(files, VirtualFile{Path: p.VirtualPath, Content: p.Module.Source})
-		roots = append(roots, p.VirtualPath)
+		byPath[filepath.Clean(p.Path)] = p
 	}
-	roots = append(roots, tsFiles...)
-	sort.Strings(roots)
-	raws, err := c.Session.Check(files, roots, opts)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Diagnostic, 0, len(raws))
-	for _, r := range raws {
-		out = append(out, mapDiagnostic(r, byPath, display))
+	var out []Diagnostic
+	for _, line := range strings.Split(strings.ReplaceAll(output, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if m := diagLine.FindStringSubmatch(line); m != nil {
+			ln, _ := strconv.Atoi(m[2])
+			col, _ := strconv.Atoi(m[3])
+			code, _ := strconv.Atoi(m[5])
+			out = append(out, locate(m[1], ln, col, dir, byPath, Diagnostic{Code: code, Severity: m[4], Message: m[6]}))
+			continue
+		}
+		if m := globalLine.FindStringSubmatch(line); m != nil {
+			code, _ := strconv.Atoi(m[2])
+			out = append(out, Diagnostic{Code: code, Severity: m[1], Message: m[3]})
+			continue
+		}
+		if len(out) > 0 && (line[0] == ' ' || line[0] == '\t') {
+			out[len(out)-1].Message += "\n" + strings.TrimRight(line, " \t")
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].File != out[j].File {
 			return out[i].File < out[j].File
 		}
-		return out[i].Line < out[j].Line
+		if out[i].Line != out[j].Line {
+			return out[i].Line < out[j].Line
+		}
+		return out[i].Col < out[j].Col
 	})
-	return out, nil
+	return out
 }
 
-func mapDiagnostic(r RawDiagnostic, pages map[string]*Page, display func(string) string) Diagnostic {
-	d := Diagnostic{Code: r.Code, Severity: severity(r.Category), Message: r.Text}
-	if p, ok := pages[r.File]; ok {
-		pos := p.Module.ToSource(ByteOffset(p.Module.Source, r.Line, r.Character))
+// locate fills the file and position of d; line and col are tsc's 1-based
+// line and UTF-16 column.
+func locate(file string, line, col int, dir string, pages map[string]*Page, d Diagnostic) Diagnostic {
+	abs := filepath.FromSlash(file)
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(dir, abs)
+	}
+	abs = filepath.Clean(abs)
+	if p, ok := pages[abs]; ok {
+		pos := p.Module.ToSource(ByteOffset(p.Module.Source, line-1, col-1))
 		d.File, d.Line, d.Col, d.Generated = p.Display, pos.Line, pos.Col, !pos.Mapped
 		return d
 	}
-	d.File, d.Line, d.Col = r.File, r.Line+1, r.Character+1
-	if display != nil && r.File != "" {
-		d.File = display(r.File)
+	d.File, d.Line, d.Col = filepath.ToSlash(file), line, col
+	if r, err := filepath.Rel(dir, abs); err == nil && !strings.HasPrefix(r, "..") {
+		d.File = filepath.ToSlash(r)
 	}
-	if src, err := os.ReadFile(r.File); err == nil {
-		off := ByteOffset(string(src), r.Line, r.Character)
+	if src, err := os.ReadFile(abs); err == nil {
+		off := ByteOffset(string(src), line-1, col-1)
 		d.Col = off - (strings.LastIndexByte(string(src[:off]), '\n') + 1) + 1
 	}
 	return d
 }
 
-// TypeAt returns the type of the TypeScript code at a 1-based .gox line and
-// byte column. The page must have been part of the last Check.
-func (c *Checker) TypeAt(p *Page, line, col int) (string, error) {
-	off, ok := p.Module.ToGenerated(line, col)
-	if !ok {
-		return "", fmt.Errorf("%s:%d:%d is not inside TypeScript code", p.Display, line, col)
-	}
-	return c.Session.TypeAt(p.VirtualPath, UTF16Offset(p.Module.Source, off))
-}
-
-// Transpile compiles a page to the CommonJS JavaScript the goja runtime
-// loads, prefixed with gox.CompiledJSHeader.
-func Transpile(s *Session, p *Page) ([]byte, error) {
-	js, raws, err := s.Transpile(p.Module.Source, p.VirtualPath, CompilerOptions{
-		"module": ModuleCommonJS, "target": TargetES2017,
-	})
-	if err != nil {
-		return nil, err
-	}
-	var errs []string
-	for _, r := range raws {
-		if r.Category == 1 {
-			errs = append(errs, mapDiagnostic(r, map[string]*Page{p.VirtualPath: p}, nil).String())
+// Errors counts the diagnostics of severity error.
+func Errors(diags []Diagnostic) int {
+	n := 0
+	for _, d := range diags {
+		if d.Severity == "error" {
+			n++
 		}
 	}
-	if len(errs) > 0 {
-		return nil, fmt.Errorf("%s", strings.Join(errs, "\n"))
-	}
-	return []byte(gox.CompiledJSHeader(p.Module.Doc) + js), nil
+	return n
 }
 
 // ByteOffset converts a 0-based line and UTF-16 character to a byte offset.

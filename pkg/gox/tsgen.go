@@ -2,6 +2,7 @@ package gox
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -24,7 +25,7 @@ import (
 //	  ...
 //	}
 //
-// The same module is type-checked by the TypeScript 7.1 content mapper
+// The same module is type-checked by the native TypeScript 7.1 compiler
 // (pkg/tsmap) and, transpiled to JavaScript, executed by the goja runtime.
 // TSModule.Map translates positions in the module back to the .gox file.
 
@@ -191,3 +192,9 @@ func SourceHash(doc *Document) string {
 func CompiledJSHeader(doc *Document) string {
 	return "// garmi:gox-sha256=" + SourceHash(doc) + "\n"
 }
+
+// TSDeclarations declares the "garmi" module that .ts templates import. The
+// TypeScript compiler sees it as dist/ts/garmi.d.ts (ADR 0008).
+//
+//go:embed tsruntime.d.ts
+var TSDeclarations string

@@ -57,9 +57,9 @@ garmi mobile build --platform android    # or ios (macOS + Xcode); fails fast if
 show the shared tagline and `/stats` (web only) is not part of the app. Its `android/` and `ios/`
 folders are the native shells.
 
-`/stats` is a TypeScript page. To type-check and serve it, install TypeScript 7.1 (`npm install
---save-dev typescript@^7.1`, which needs Node.js), then run `garmi run typecheck` and
-`garmi run ssr`. The second command compiles it to `apps/web/dist/ssr/ts`. Until then, `/stats`
+`/stats` is a TypeScript page. `garmi run typecheck` checks it and `garmi run ssr` compiles it to
+`apps/web/dist/ssr/ts`, both with the native TypeScript 7.1 compiler, which the first run builds
+with Go (no Node.js). Until then, `/stats`
 returns an error that says what to run, and the other pages work.
 
 `/orders` on the web app is an MVC resource whose pages call the api's JSON `/orders`. To use it,

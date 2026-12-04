@@ -3,6 +3,7 @@ package doctor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/fessalonline/garmi/internal/executors"
-	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // Status of a check.
@@ -86,9 +86,7 @@ func checks() []check {
 			hint: "used by ssr-build for engine: templ pages"},
 		{name: "Air", bin: "air", args: []string{"-v"}, tool: &executors.ToolAir,
 			hint: "live reload for `garmi run serve`"},
-		{name: "Node.js", bin: "node", args: []string{"--version"},
-			hint: "hosts the TypeScript 7.1 API for `script: ts` pages: https://nodejs.org"},
-		{name: "TypeScript 7.1 (tsgo)", custom: checkTypeScript},
+		{name: tsCheckName, custom: checkTypeScript},
 		{name: "sqlc", bin: "sqlc", args: []string{"version"},
 			hint: "regenerates sqlc repositories: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest"},
 		{name: "Claude Code", bin: "claude", args: []string{"--version"}, hint: "AI target claude: https://claude.com/claude-code"},
@@ -130,24 +128,37 @@ func Mobile(ctx context.Context, env executors.MobileEnv, platform string) []Res
 
 var firstVersion = regexp.MustCompile(`v?\d+\.\d+(\.\d+)?[^\s,]*`)
 
-// LocateTypeScript finds TypeScript 7.1 from the current directory;
-// replaceable in tests.
-var LocateTypeScript = func() (version, dir string, err error) {
-	tc, err := tsmap.Locate(".", "/")
+const tsCheckName = "TypeScript 7.1 (native compiler)"
+
+// LocateTypeScript returns the version of the native TypeScript compiler
+// Garmi would run (GARMI_TSC or the pinned build in the tool cache), without
+// building it; replaceable in tests.
+var LocateTypeScript = func(ctx context.Context) (version, path string, err error) {
+	cmd, err := executors.TscCommand(ctx, io.Discard, false)
 	if err != nil {
 		return "", "", err
 	}
-	return tc.Version, tc.TypeScriptDir, nil
+	v, err := executors.TscVersion(ctx, cmd)
+	if err != nil {
+		return "", "", err
+	}
+	return v, cmd[0], nil
 }
 
-func checkTypeScript(context.Context, Prober) Result {
-	r := Result{Name: "TypeScript 7.1 (tsgo)"}
-	v, dir, err := LocateTypeScript()
-	if err != nil {
-		r.Status, r.Detail = Missing, "only for `script: ts` pages; "+err.Error()
+func checkTypeScript(ctx context.Context, _ Prober) Result {
+	r := Result{Name: tsCheckName}
+	v, path, err := LocateTypeScript(ctx)
+	if errors.Is(err, executors.ErrTscNotAvailable) {
+		r.Status, r.Version = Missing, executors.TscVersionLabel
+		r.Detail = "only for .ts templates and `script: ts` pages; `garmi run ssr`/`typecheck` build " +
+			executors.ToolTsc.Describe() + " on first use (needs Go 1.27, downloaded when GOTOOLCHAIN=auto)"
 		return r
 	}
-	r.Status, r.Version, r.Detail = OK, v, dir
+	if err != nil {
+		r.Status, r.Detail = Warn, err.Error()
+		return r
+	}
+	r.Status, r.Version, r.Detail = OK, v, path
 	return r
 }
 

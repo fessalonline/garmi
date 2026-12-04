@@ -14,7 +14,9 @@ Optional (only for the features that use them):
 
 - **TinyGo**: WASM islands (`garmi run wasm`)
 - **gqlgen**: GraphQL. If it isn't on `PATH`, Garmi runs a pinned version with `go run`.
-- **Node.js** and **TypeScript 7.1 (tsgo)**: only for pages with `script: ts`
+- **TypeScript 7.1 (native compiler)**: only for pages with `script: ts`. Garmi builds it with
+  `go install` on first use (Go 1.27, fetched by `GOTOOLCHAIN=auto`); set `GARMI_TSC` to test
+  against an existing build.
 - **gomobile**, the **Android SDK and NDK r26+**, and **Xcode 15+**: only for mobile builds
 
 `garmi doctor` lists what is installed and what is missing.

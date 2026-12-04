@@ -28,7 +28,7 @@ in sync with the workspace.
 | [4](../project.md#4-dependency-injection-strategy) | Dependency injection | wonder where a dependency comes from |
 | [5](../project.md#5-the-gox-format-and-engine-choices) | `.gox` format and engines | write pages or choose an engine |
 | [6](../project.md#6-ssr-islands-and-wasm-pipeline) | SSR, islands, WASM and MVC views (§6.1) | add interactivity, or controllers that render views |
-| [7](../project.md#7-typescript-71-content-mapper-design) | TypeScript content mapper | use `script: ts` pages |
+| [7](../project.md#7-typescript-71-on-the-native-compiler) | TypeScript 7.1 on the native compiler | use `script: ts` pages |
 | [8](../project.md#8-persistence-architecture) | Persistence | add repositories and transactions |
 | [9](../project.md#9-cli-reference) | CLI reference | look up a command |
 | [10](../project.md#10-workspace-model-schemas) | Workspace schemas | edit `garmi.yaml` or `project.yaml` |

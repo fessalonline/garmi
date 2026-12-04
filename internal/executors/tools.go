@@ -3,6 +3,7 @@
 package executors
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -90,28 +91,52 @@ func (t Tool) Ensure(ctx context.Context, out io.Writer) ([]string, error) {
 	if p, err := LookPath(t.Binary); err == nil {
 		return []string{p}, nil
 	}
+	p, err := t.install(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	return []string{p}, nil
+}
+
+// install returns the pinned build in ToolCacheDir, building it with
+// `go install <package>@<version>` the first time. It never looks at PATH.
+func (t Tool) install(ctx context.Context, out io.Writer) (string, error) {
 	p, ok := t.cached()
 	if ok {
-		return []string{p}, nil
+		return p, nil
 	}
 	if p == "" {
-		return nil, fmt.Errorf("%s: no user cache directory to install it into; put %s on PATH", t.Describe(), t.Binary)
+		return "", fmt.Errorf("%s: no user cache directory to install it into", t.Describe())
 	}
 	if _, err := LookPath("go"); err != nil {
-		return nil, fmt.Errorf("%s is not on PATH and %w", t.Binary, ErrGoNotAvailable)
+		return "", fmt.Errorf("%s is not installed and %w", t.Binary, ErrGoNotAvailable)
 	}
 	fmt.Fprintf(out, "installing %s into %s (first run only)\n", t.Describe(), filepath.Dir(p))
 	cmd := exec.CommandContext(ctx, "go", "install", t.Package+"@"+t.Version)
 	cmd.Env = append(os.Environ(), "GOBIN="+filepath.Dir(p))
-	cmd.Stdout, cmd.Stderr = out, out
+	var log bytes.Buffer
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(out, &log), io.MultiWriter(out, &log)
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("installing %s: %w", t.Describe(), err)
+		return "", &installError{tool: t, err: err, output: log.String()}
 	}
 	if _, ok := t.cached(); !ok {
-		return nil, fmt.Errorf("installing %s: %s was not created", t.Describe(), p)
+		return "", fmt.Errorf("installing %s: %s was not created", t.Describe(), p)
 	}
-	return []string{p}, nil
+	return p, nil
 }
+
+// installError is a failed `go install`; output is what the go command
+// printed.
+type installError struct {
+	tool   Tool
+	err    error
+	output string
+}
+
+func (e *installError) Error() string {
+	return fmt.Sprintf("installing %s: %v", e.tool.Describe(), e.err)
+}
+func (e *installError) Unwrap() error { return e.err }
 
 // Describe returns the command as a string for cache keys and logs; it uses
 // the bare binary name so keys do not depend on install paths.

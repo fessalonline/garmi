@@ -1,7 +1,7 @@
 // Package mcp is the Garmi MCP server (`garmi ai mcp`), built on the
 // official Go SDK. It exposes the workspace graph, affected analysis, the
 // task runner (declared tasks only), cache status, generators and the
-// TypeScript content mapper to AI agents, over stdio (default) or HTTP.
+// TypeScript compiler to AI agents, over stdio (default) or HTTP.
 package mcp
 
 import (
@@ -11,12 +11,9 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"sync"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // Version is reported to clients; set by the CLI.
@@ -34,14 +31,11 @@ type Server struct {
 	// Log receives task and diagnostic output that must not go to stdout
 	// (stdout is the MCP transport in stdio mode).
 	Log io.Writer
-
-	mu       sync.Mutex
-	sessions map[string]*tsmap.Session // project dir -> TypeScript mapper
 }
 
 // New returns a server for the workspace at root.
 func New(root string) *Server {
-	return &Server{Root: root, Log: io.Discard, sessions: map[string]*tsmap.Session{}}
+	return &Server{Root: root, Log: io.Discard}
 }
 
 // MCP builds the SDK server with every tool registered.
@@ -52,15 +46,8 @@ func (s *Server) MCP() *sdk.Server {
 	return srv
 }
 
-// Close stops the TypeScript mapper processes.
-func (s *Server) Close() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, sess := range s.sessions {
-		_ = sess.Close()
-		delete(s.sessions, k)
-	}
-}
+// Close releases what the tools keep between calls.
+func (s *Server) Close() {}
 
 // ServeStdio serves over stdin/stdout until the client disconnects.
 func (s *Server) ServeStdio(ctx context.Context) error {

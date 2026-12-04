@@ -35,7 +35,7 @@ type SSRBuild struct{}
 func (SSRBuild) Name() string { return "ssr-build" }
 
 // Prepare implements scheduler.Executor.
-func (SSRBuild) Prepare(_ context.Context, t *scheduler.Task) (scheduler.Invocation, error) {
+func (SSRBuild) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invocation, error) {
 	args := []string{
 		"pages=" + t.Option("pages", "pages"),
 		"layouts=" + t.Option("layouts", "layouts"),
@@ -43,7 +43,7 @@ func (SSRBuild) Prepare(_ context.Context, t *scheduler.Task) (scheduler.Invocat
 		"package=" + t.Option("package", "views"),
 	}
 	return scheduler.Invocation{Command: "garmi:ssr-build", Args: args, Dir: t.Project.Rel,
-		Extra: []string{ToolQtc.Describe(), ToolTempl.Describe(), tsIdentity(t)}}, nil
+		Extra: []string{ToolQtc.Describe(), ToolTempl.Describe(), tsIdentity(ctx)}}, nil
 }
 
 // PageEntry is one page in the SSR manifest.
@@ -245,18 +245,19 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// compileTSPages transpiles `script: ts` pages with TypeScript 7.1 into
-// dist/ssr/ts/<page>.gox.js for the goja runtime. Without the toolchain the
-// pages are listed as not compiled (they then fail at request time with
-// gox.ErrTSNotCompiled) and the build continues.
+// compileTSPages compiles `script: ts` pages with the native TypeScript 7.1
+// compiler into dist/ssr/ts/<page>.js, each prefixed with
+// gox.CompiledJSHeader, and returns the compiled file of each page (keyed by
+// pagesDir-relative path).
 func compileTSPages(ctx context.Context, t *scheduler.Task, pagesDir string, pages map[string]*gox.Document, out io.Writer) (map[string]string, error) {
 	compiled := map[string]string{}
-	outDir := filepath.Join(t.Project.Dir, "dist", "ssr", "ts")
+	dir := t.Project.Dir
+	outDir := filepath.Join(dir, filepath.FromSlash(tsmap.OutDir))
 	if len(pages) == 0 {
 		return compiled, os.RemoveAll(outDir)
 	}
-	tc, err := tsToolchain(t)
-	if errors.Is(err, tsmap.ErrTsgoNotInstalled) {
+	tsc, err := tscCommand(ctx, out, true)
+	if errors.Is(err, ErrTscNotAvailable) {
 		// Previously compiled JavaScript is kept: the runtime only uses a file
 		// whose header matches the current .gox source, so unchanged pages
 		// keep working and changed ones report that they need compiling.
@@ -269,29 +270,40 @@ func compileTSPages(ctx context.Context, t *scheduler.Task, pagesDir string, pag
 	if err := os.RemoveAll(outDir); err != nil {
 		return nil, err
 	}
-	sess, err := tsmap.Start(ctx, tc, t.Project.Dir)
+	proj, err := (&tsSources{pages: pages}).project(dir, pagesDir)
 	if err != nil {
 		return nil, err
 	}
-	defer sess.Close()
-	for _, rel := range sortedKeys(pages) {
-		p, err := tsmap.NewPage(pages[rel], filepath.Join(t.Project.Dir, pagesDir, filepath.FromSlash(rel)), path.Join(pagesDir, rel))
-		if err != nil {
-			return nil, err
+	diags, err := proj.Compile(ctx, tsc, true)
+	if err != nil {
+		return nil, err
+	}
+	if n := tsmap.Errors(diags); n > 0 {
+		var lines []string
+		for _, d := range diags {
+			lines = append(lines, d.String())
 		}
-		js, err := tsmap.Transpile(sess, p)
+		return nil, fmt.Errorf("typescript: %d error(s):\n  %s", n, strings.Join(lines, "\n  "))
+	}
+	for i, rel := range sortedKeys(pages) {
+		p := proj.Pages[i]
+		js, err := os.ReadFile(proj.Emitted(p.Path))
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("typescript: %s was not compiled: %w", p.Display, err)
 		}
 		target := filepath.Join(outDir, filepath.FromSlash(rel)+".js")
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(target, js, 0o644); err != nil {
+		if err := os.WriteFile(target, append([]byte(gox.CompiledJSHeader(p.Module.Doc)), js...), 0o644); err != nil {
 			return nil, err
 		}
-		compiled[rel] = "dist/ssr/ts/" + rel + ".js"
+		compiled[rel] = tsmap.OutDir + "/" + rel + ".js"
 	}
-	fmt.Fprintf(out, "typescript %s: compiled %d `script: ts` page(s) to dist/ssr/ts\n", tc.Version, len(pages))
+	// The emitted copies of the generated modules are no longer needed.
+	if err := os.RemoveAll(filepath.Join(outDir, "dist")); err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(out, "typescript %s: compiled %d `script: ts` page(s) to %s\n", TscVersionLabel, len(pages), tsmap.OutDir)
 	return compiled, nil
 }

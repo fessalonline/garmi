@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/generators"
 	"github.com/fessalonline/garmi/internal/workspace"
-	"github.com/fessalonline/garmi/pkg/tsmap"
 )
 
 // newWorkspace creates a workspace with one library through the generators.
@@ -159,19 +159,21 @@ func TestTypeScriptToolsWithoutToolchain(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(page), 0o755))
 	require.NoError(t, os.WriteFile(page, []byte("---\nscript: ts\n---\n<p>{{ props.n }}</p>\n"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "libs/shared/pages/bad.gox"), []byte("{{ x"), 0o644))
-	orig := tsmap.LookPath
-	t.Cleanup(func() { tsmap.LookPath = orig })
-	tsmap.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	t.Setenv("GARMI_TYPESCRIPT", "")
+	origLook, origCache := executors.LookPath, executors.ToolCacheDir
+	t.Cleanup(func() { executors.LookPath, executors.ToolCacheDir = origLook, origCache })
+	executors.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	cache := t.TempDir()
+	executors.ToolCacheDir = func() (string, error) { return cache, nil }
+	t.Setenv(executors.TscEnv, "")
 
 	cs := connect(t, root)
 	res := call(t, cs, "typecheck_gox", map[string]any{}, nil)
 	require.True(t, res.IsError)
-	assert.Contains(t, text(res), "TypeScript 7.1 (tsgo) is not installed")
+	assert.Contains(t, text(res), "TypeScript 7.1 (native compiler) is not available")
 
 	res = call(t, cs, "resolve_types", map[string]any{"file": "libs/shared/pages/bad.gox", "line": 1, "column": 1}, nil)
 	require.True(t, res.IsError)
-	assert.Contains(t, text(res), "not a `script: ts` .gox page")
+	assert.Contains(t, text(res), "resolve_types is not available")
 }
 
 func TestHTTPTransport(t *testing.T) {

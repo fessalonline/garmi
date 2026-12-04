@@ -4,7 +4,7 @@ layout: main
 ---
 <script lang="ts">
 // A `script: ts` page: {{ }} and {% %} hold TypeScript, checked by the
-// TypeScript 7.1 content mapper (`garmi run typecheck`) and compiled to
+// native TypeScript 7.1 compiler (`garmi run typecheck`) and compiled to
 // JavaScript by `garmi run ssr`. Prefer `script: go` for hot paths.
 interface Props {
   title: string;

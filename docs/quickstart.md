@@ -28,8 +28,8 @@ git clone https://github.com/fessalonline/garmi
 cd garmi && go install ./cmd/garmi
 ```
 
-`garmi doctor` lists the optional toolchains: TinyGo for WASM islands, Node.js and tsgo for
-TypeScript pages, and gomobile, Xcode and the Android SDK for mobile. You don't need any of them
+`garmi doctor` lists the optional toolchains: TinyGo for WASM islands, the native TypeScript 7.1
+compiler for TypeScript pages (built with Go on first use, no Node.js), and gomobile, Xcode and the Android SDK for mobile. You don't need any of them
 for this guide.
 
 ## 2. Create a workspace
