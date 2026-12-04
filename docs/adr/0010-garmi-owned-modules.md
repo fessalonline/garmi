@@ -49,7 +49,7 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
 |---|---|---|
 | **Framework** | One shared version; all modules tagged together | `@angular/*`; NestJS core packages |
 | **Integrations** | Each module has its own version | `@nestjs/jwt`, `@nestjs/swagger`, … |
-| **Kit** | One module, its own version | `@angular-devkit/core` |
+| **Kit** | One module, its own version; tooling utilities only | `@angular-devkit/core` |
 
 ### 2. Rules proposed for every module
 
@@ -75,9 +75,9 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
 
 | Module | From today's code | Role | NestJS / Angular counterpart |
 |---|---|---|---|
-| `garmi/core` | `pkg/modkit` | ModuleDef, Registry, Lifecycle, constructor injection | `@nestjs/core`, `@angular/core` |
+| `garmi/core` | `pkg/modkit`; package `core/yaml` (ADR 0009 step 4) | ModuleDef, Registry, Lifecycle, constructor injection. `core/yaml` is the YAML subset that apps read at runtime (`.gox` frontmatter, config files): a `Node` tree with line and column, strict struct decoding, `UnmarshalYAML`, `Marshal`; it replaces yaml.v3 | `@nestjs/core`, `@angular/core` |
 | `garmi/http` | `pkg/routing`, `pkg/mvc` | Router, middleware, guards, HTTP errors, JSON binding, controller-rendered views, static files with cache headers for hashed assets | `@nestjs/common`, `@angular/router`, `@nestjs/serve-static`, `@angular/platform-server` |
-| `garmi/gox` | `pkg/gox` (without the goja part) | The `.gox` engine (`html/template` after ADR 0009), layouts, islands, template functions (`date`, `number`, `currency`) | `@angular/compiler`, `@angular/common`, `@angular/ssr`, `@angular/platform-browser`, `@angular/elements` |
+| `garmi/gox` | `pkg/gox` (without the goja part); package `gox/check` (ADR 0009 step 6) | The `.gox` engine (`html/template` after ADR 0009), layouts, islands, template functions (`date`, `number`, `currency`). `gox/check` type-checks templates at app startup against the data and function types, with positions (`text/template/parse`, `Tree.ErrorContext`, `reflect`); it replaces Scriggo's type checking | `@angular/compiler`, `@angular/common`, `@angular/ssr`, `@angular/platform-browser`, `@angular/elements` |
 | `garmi/data` | `pkg/uow` | Unit of Work and `uow.Session` on `database/sql` | `@nestjs/typeorm` |
 | `garmi/config` | `pkg/config` | Env, dotenv, layered sources, secrets | `@nestjs/config` |
 | `garmi/observe` | `pkg/observe` | `slog` logging. Proposed additions: `runtime/metrics` and `expvar` exposed in Prometheus text format, W3C `traceparent` propagation, `pprof` wiring. No OpenTelemetry SDK | `@nestjs/observe` |
@@ -90,19 +90,27 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
 
 ### 4. Kit
 
-`garmi/kit` is one module of standard-library utilities, each in its own package. ADR 0009 calls
-for most of them.
+`garmi/kit` is one module of standard-library utilities for Garmi's tooling (the CLI, `build`,
+`architect`) and for integrations that must not depend on the framework. Each utility is its own
+package. ADR 0009 calls for most of them. A running app does not import `kit`.
+
+Utilities that a running app needs live in the framework module that uses them instead: the YAML
+subset in `core/yaml` and the template checker in `gox/check` (§3). That keeps `core` meaning
+"the framework runtime", and a fix to a tooling utility does not bump `kit` users into a
+framework release.
 
 | Package | Replaces | Go provides | Garmi adds |
 |---|---|---|---|
-| `kit/yaml` | yaml.v3 | Nothing for YAML (`encoding/json` is the model) | A YAML subset: a `Node` tree with line and column, strict struct decoding, `UnmarshalYAML`, `Marshal` |
 | `kit/command` | cobra, pflag, mousetrap | `flag.FlagSet`, `flag.Func` | Subcommands, flags after arguments, `-x`/`--long` pairs, persistent and required flags, argument checks, generated help, "did you mean" |
 | `kit/glob` | — | `path.Match`, `filepath.Glob`, `fs.WalkDir` | `**`, `!` excludes, `dir/` prefixes, skipped directories |
 | `kit/watch` | Part of Air | `os.Stat`, `time.Ticker`, `crypto/sha256` (no file-change notification API) | A portable polling watcher with debounce, and `Fingerprint` |
 | `kit/proc` | The rest of Air | `os/exec` (`Cmd.Cancel`, `WaitDelay`), `SysProcAttr` | Process groups on every OS; a supervisor that rebuilds and restarts, and keeps the old process when a build fails |
-| `kit/tmplcheck` | Scriggo's type checking | `text/template/parse`, `Tree.ErrorContext`, `reflect` | A static type check of templates against the data and function types, with positions |
 | `kit/imports` | goimports (pinned tool) | `go/parser`, `go/ast`, `go/format`, `ast.SortImports`, `go list` | Removing unused imports and adding missing ones; goimports grouping. Must match goimports v0.53.0 on the repository before it replaces it |
-| `kit/jsonrpc` | Part of the MCP SDK | `encoding/json`, `bufio` | JSON-RPC 2.0 messages, batches, errors |
+| `kit/jsonrpc` | Part of the MCP SDK | `encoding/json`, `bufio` | JSON-RPC 2.0 messages, batches, errors. In `kit` so that `garmi/mcp` needs no framework module |
+
+The alternative considered was making the five tooling packages `internal` packages of `cli`,
+`build` and `architect`, one module fewer to version. It was not proposed because it makes them
+unusable outside Garmi, and sharing them was a goal of this plan.
 
 ### 5. Integrations
 
@@ -204,7 +212,7 @@ Each step is one signed-off commit and continues ADR 0009.
 
 | Priority | Work |
 |---|---|
-| 1 | Module layout and `go.work`. Move existing code into the framework group, `kit`, `mobile` and `gox-ts`. Finish ADR 0009 steps 3–7 inside the new modules. Replace the MCP SDK (`garmi/mcp`, `kit/jsonrpc`) and goimports (`kit/imports`) |
+| 1 | Module layout and `go.work`. Move existing code into the framework group (including `core/yaml` and `gox/check`), `kit`, `mobile` and `gox-ts`. Finish ADR 0009 steps 3–7 inside the new modules. Replace the MCP SDK (`garmi/mcp`, `kit/jsonrpc`) and goimports (`kit/imports`) |
 | 2 | Basics most apps need: `http` errors and guards, `auth`, `jwt`, `health`, `ratelimit`, `forms`, `openapi`, `cache`, `cron`, `mail` |
 | 3 | Application patterns and reliability: `cqrs`, `resilience`, `outbox`, `idempotency`, `locks`, `queue`, `webhooks`, `events`, `httpclient` |
 | 4 | Reach: `i18n`, `storage`, `websocket` |
@@ -220,7 +228,9 @@ Each of these must be answered before this ADR can be accepted:
 
 1. **Versioning:** should the framework group share one version (as proposed), or should every
    module have its own version?
-2. **Kit:** one `garmi/kit` module, or a separate module for each utility?
+2. **Kit:** the proposal (§4) puts the runtime utilities in framework modules (`core/yaml`,
+   `gox/check`) and keeps one `garmi/kit` module for the tooling utilities. Is that split right,
+   or should `kit` be one module per utility, or its tooling packages `internal` to the CLI?
 3. **Names that clash with the standard library:** the packages `http` and `testing` force an
    import alias next to `net/http` and `testing`. Alternatives are `garmi/web` and
    `garmi/testkit`.
