@@ -2,17 +2,18 @@
 
 ## Status
 
-Proposed (2026-12-04)
+Proposed (2026-12-04). Open questions answered 2026-12-04; ready to be accepted.
 
-**This is a proposed plan, not a decision.** It records the structure, the modules and an order
-of work so they can be reviewed. Nothing here is implemented or accepted. Each part can still
-change, and the questions under [Open questions](#open-questions) must be answered before the
-ADR can be accepted. Until then, ADR 0009 and the current layout (`pkg/`, `internal/`) stand.
+This ADR records the structure, the modules and an order of work. The seven open questions were
+answered on 2026-12-04 (see [Decisions](#decisions)), and the proposal below reflects the
+answers. Nothing here is implemented yet. Until the ADR is accepted and its first step lands,
+ADR 0009 and the current layout (`pkg/`, `internal/`) stand.
 
 ## Context
 
-ADR 0009 replaces third-party dependencies with small Garmi packages on the standard library. As
-planned there, they live inside the single module `github.com/fessalonline/garmi`. They share its
+ADR 0009 replaced third-party dependencies with small Garmi packages on the standard library. It
+was completed on 2026-12-04 (commit 5f0740c). Its packages live inside the single module
+`github.com/fessalonline/garmi`. They share its
 version, and the ones under `internal/` cannot be used anywhere else. Every app that imports any
 Garmi package also gets the CLI's dependencies (the MCP SDK, goja) in its module graph.
 
@@ -51,6 +52,14 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
 | **Integrations** | Each module has its own version | `@nestjs/jwt`, `@nestjs/swagger`, … |
 | **Kit** | One module, its own version; tooling utilities only | `@angular-devkit/core` |
 
+The root module `github.com/fessalonline/garmi` keeps only the examples and the documentation.
+It is not an umbrella that requires the framework group: that would put every framework module,
+and the CLI's dependencies, back into the module graph of any app that imports it.
+
+Module names do not repeat a standard-library package an app imports next to them: the HTTP
+module is `garmi/web` (not `http`, beside `net/http`), and the test helpers are `garmi/testkit`
+(not `testing`). No import aliases are needed.
+
 ### 2. Rules proposed for every module
 
 - **Versions:**
@@ -62,7 +71,7 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
   - Framework modules import the standard library, `kit` and each other.
   - Integrations import the standard library, `kit` and the framework modules they extend.
   - Only `gox-ts` imports a third-party module (goja); see §6.
-- **Tests:** use `testing` and `garmi/testing`.
+- **Tests:** use `testing` and `garmi/testkit`.
 - **Publishing:**
   - Until a module's first tag is pushed, modules that need it reach it through `go.work` and a
     `replace` to its directory.
@@ -75,13 +84,13 @@ Every module has the path `github.com/fessalonline/garmi/<name>` and its own `go
 
 | Module | From today's code | Role | NestJS / Angular counterpart |
 |---|---|---|---|
-| `garmi/core` | `pkg/modkit`; package `core/yaml` (ADR 0009 step 4) | ModuleDef, Registry, Lifecycle, constructor injection. `core/yaml` is the YAML subset that apps read at runtime (`.gox` frontmatter, config files): a `Node` tree with line and column, strict struct decoding, `UnmarshalYAML`, `Marshal`; it replaces yaml.v3 | `@nestjs/core`, `@angular/core` |
-| `garmi/http` | `pkg/routing`, `pkg/mvc` | Router, middleware, guards, HTTP errors, JSON binding, controller-rendered views, static files with cache headers for hashed assets | `@nestjs/common`, `@angular/router`, `@nestjs/serve-static`, `@angular/platform-server` |
-| `garmi/gox` | `pkg/gox` (without the goja part); package `gox/check` (ADR 0009 step 6) | The `.gox` engine (`html/template` after ADR 0009), layouts, islands, template functions (`date`, `number`, `currency`). `gox/check` type-checks templates at app startup against the data and function types, with positions (`text/template/parse`, `Tree.ErrorContext`, `reflect`); it replaces Scriggo's type checking | `@angular/compiler`, `@angular/common`, `@angular/ssr`, `@angular/platform-browser`, `@angular/elements` |
+| `garmi/core` | `pkg/modkit`; `pkg/yaml` as package `core/yaml` | ModuleDef, Registry, Lifecycle, constructor injection. `core/yaml` is the YAML subset that apps read at runtime (`.gox` frontmatter, config files): a `Node` tree with line and column, strict struct decoding, `UnmarshalYAML`, `Marshal`; it replaces yaml.v3 | `@nestjs/core`, `@angular/core` |
+| `garmi/web` | `pkg/routing`, `pkg/mvc` | Router, middleware, guards, HTTP errors, JSON binding, controller-rendered views, static files with cache headers for hashed assets | `@nestjs/common`, `@angular/router`, `@nestjs/serve-static`, `@angular/platform-server` |
+| `garmi/gox` | `pkg/gox` (without the goja part); `pkg/gox/check.go` as package `gox/check` | The `.gox` engine on `html/template`, layouts, islands, template functions (`date`, `number`, `currency`). `gox/check` type-checks templates at app startup against the data and function types, with positions (`text/template/parse`, `Tree.ErrorContext`, `reflect`) | `@angular/compiler`, `@angular/common`, `@angular/ssr`, `@angular/platform-browser`, `@angular/elements` |
 | `garmi/data` | `pkg/uow` | Unit of Work and `uow.Session` on `database/sql` | `@nestjs/typeorm` |
 | `garmi/config` | `pkg/config` | Env, dotenv, layered sources, secrets | `@nestjs/config` |
 | `garmi/observe` | `pkg/observe` | `slog` logging. Proposed additions: `runtime/metrics` and `expvar` exposed in Prometheus text format, W3C `traceparent` propagation, `pprof` wiring. No OpenTelemetry SDK | `@nestjs/observe` |
-| `garmi/testing` | `internal/testkit` | `assert`, `require`, and a module test harness that builds a module graph with fakes; `httptest` helpers | `@nestjs/testing`, `@angular/core/testing` |
+| `garmi/testkit` | `internal/testkit` | `assert`, `require`, and a module test harness that builds a module graph with fakes; `httptest` helpers | `@nestjs/testing`, `@angular/core/testing` |
 | `garmi/tsmap` | `pkg/tsmap` | LSP position mapping for templates | `@angular/language-service` |
 | `garmi/cli` | `cmd/garmi`, `internal/cli` | The `garmi` command; installed as `github.com/fessalonline/garmi/cli/cmd/garmi` | `@nestjs/cli`, `@angular/cli`, `@angular-devkit/schematics-cli`, `@angular-devkit/architect-cli` |
 | `garmi/schematics` | `internal/generators`, `internal/templates`, `internal/modinfer`, `internal/propsgen` | Generator engine (dry-run file tree, AST edits) and the built-in generator collection | `@angular-devkit/schematics`, `@schematics/angular`, `@nestjs/schematics` |
@@ -101,22 +110,24 @@ framework release.
 
 | Package | Replaces | Go provides | Garmi adds |
 |---|---|---|---|
-| `kit/command` | cobra, pflag, mousetrap | `flag.FlagSet`, `flag.Func` | Subcommands, flags after arguments, `-x`/`--long` pairs, persistent and required flags, argument checks, generated help, "did you mean" |
+| `kit/command` (from `internal/cli/command`) | cobra, pflag, mousetrap | `flag.FlagSet`, `flag.Func` | Subcommands, flags after arguments, `-x`/`--long` pairs, persistent and required flags, argument checks, generated help, "did you mean" |
 | `kit/glob` | — | `path.Match`, `filepath.Glob`, `fs.WalkDir` | `**`, `!` excludes, `dir/` prefixes, skipped directories |
 | `kit/watch` | Part of Air | `os.Stat`, `time.Ticker`, `crypto/sha256` (no file-change notification API) | A portable polling watcher with debounce, and `Fingerprint` |
-| `kit/proc` | The rest of Air | `os/exec` (`Cmd.Cancel`, `WaitDelay`), `SysProcAttr` | Process groups on every OS; a supervisor that rebuilds and restarts, and keeps the old process when a build fails |
+| `kit/proc` (from `internal/executors/devapp.go` and `proc_*.go`) | The rest of Air | `os/exec` (`Cmd.Cancel`, `WaitDelay`), `SysProcAttr` | Process groups on every OS; a supervisor that rebuilds and restarts, and keeps the old process when a build fails |
 | `kit/imports` | goimports (pinned tool) | `go/parser`, `go/ast`, `go/format`, `ast.SortImports`, `go list` | Removing unused imports and adding missing ones; goimports grouping. Must match goimports v0.53.0 on the repository before it replaces it |
 | `kit/jsonrpc` | Part of the MCP SDK | `encoding/json`, `bufio` | JSON-RPC 2.0 messages, batches, errors. In `kit` so that `garmi/mcp` needs no framework module |
 
-The alternative considered was making the five tooling packages `internal` packages of `cli`,
-`build` and `architect`, one module fewer to version. It was not proposed because it makes them
-unusable outside Garmi, and sharing them was a goal of this plan.
+The alternative considered was making the tooling packages `internal` packages of `cli`, `build`
+and `architect`, one module fewer to version, or one module per utility. Neither was chosen:
+`internal` makes them unusable outside Garmi, and sharing them was a goal of this plan; one module
+per utility multiplies tags for packages that change together.
 
 ### 5. Integrations
 
 Each integration has its own version. Each defines a port, and a standard-library adapter where
 one is possible. Adapters that need a third-party client (Redis, Mongo, a message broker) stay the
-app's choice, as database drivers are today. Priority is defined in §9.
+app's choice, as database drivers are today. Priority is defined in §9: priorities 3 and 4 are
+built only when Garmi's users ask for them.
 
 | Module | Counterpart | Go provides | Garmi adds | Priority |
 |---|---|---|---|---|
@@ -141,7 +152,7 @@ app's choice, as database drivers are today. Priority is defined in §9.
 | `garmi/i18n` | `nestjs-i18n`, `@angular/localize` | `encoding/json`, `net/http` (`x/text` is not stdlib) | Message catalogs, plural rules for the supported languages, Accept-Language parsing, a `t` template function | 4 |
 | `garmi/storage` | `@nestjs/storage` | `os.Root` (Go 1.24), `io/fs`, `crypto/hmac` | File storage port; filesystem adapter; optional S3 adapter with SigV4 signing | 4 |
 | `garmi/websocket` | `@nestjs/websockets`, `@nestjs/platform-ws` | `net/http` (`Hijacker`), `crypto/sha1`, `encoding/base64` (no WebSocket in stdlib; `x/net` is not stdlib) | RFC 6455 server and client; gateway handlers | 4 |
-| `garmi/mcp` | `@nestjs/mcp` | `net/http`, `http.Flusher`, `kit/jsonrpc` | MCP initialization with version negotiation, `ping`, `tools/list` and `tools/call` with schemas from Go structs; stdio, streamable HTTP and in-memory transports; a test client. Replaces `github.com/modelcontextprotocol/go-sdk` and about 10 indirect modules | 4 |
+| `garmi/mcp` | `@nestjs/mcp` | `net/http`, `http.Flusher`, `kit/jsonrpc` | MCP initialization with version negotiation, `ping`, `tools/list` and `tools/call` with schemas from Go structs; stdio, streamable HTTP and in-memory transports; a test client. Replaces `github.com/modelcontextprotocol/go-sdk` and about 10 indirect modules | 1 |
 | `garmi/mobile` | (Ionic, Capacitor) | — | `pkg/mobile`, moved | 1 |
 | `garmi/gox-ts` | — | — | The `.ts` template runtime (`pkg/gox/goja.go`, `tstemplate.go`); the only module that imports goja | 1 |
 
@@ -186,7 +197,12 @@ container, and dependencies resolved through constructors.
   `garmi/schematics`. These are proposed and do not exist today.
 
 CQRS is opt-in. Plain services stay the default, and the boundary lint applies to handlers like
-any other code. Whether a message bus fits Garmi's explicit style is an open question.
+any other code.
+
+A message bus fits Garmi's explicit style only in this shape: every handler is registered by
+code `garmi g wire` generates, and a missing or duplicate handler stops the app at startup. A bus
+that finds handlers at runtime (by reflection, scanning or a container) would break the rule on
+explicit wiring and is not allowed. `garmi/cqrs` is priority 3, so it waits for demand (§9).
 
 ### 8. Not applicable to Garmi
 
@@ -208,41 +224,39 @@ ecosystems:
 
 ### 9. Order of work
 
-Each step is one signed-off commit and continues ADR 0009.
+Each step is one signed-off commit.
 
 | Priority | Work |
 |---|---|
-| 1 | Module layout and `go.work`. Move existing code into the framework group (including `core/yaml` and `gox/check`), `kit`, `mobile` and `gox-ts`. Finish ADR 0009 steps 3–7 inside the new modules. Replace the MCP SDK (`garmi/mcp`, `kit/jsonrpc`) and goimports (`kit/imports`) |
-| 2 | Basics most apps need: `http` errors and guards, `auth`, `jwt`, `health`, `ratelimit`, `forms`, `openapi`, `cache`, `cron`, `mail` |
-| 3 | Application patterns and reliability: `cqrs`, `resilience`, `outbox`, `idempotency`, `locks`, `queue`, `webhooks`, `events`, `httpclient` |
-| 4 | Reach: `i18n`, `storage`, `websocket` |
-| Deferred | Each needs its own ADR: `garmi/graphql` (replacing gqlgen), `microservices` (transports, with brokers as adapters), `workflows`, `ai` (an LLM client port), `pwa` (`@angular/service-worker`), `ui` (a `.gox` component library with ARIA, the counterpart of `@angular/material`, `cdk`, `aria`, `google-maps` and `youtube-player`) |
-| Parked | `garmi/tsstrip`, which would strip TypeScript types so that rendering `.ts` templates no longer needs tsc. Whether rendering should work without tsc is undecided; until then ADR 0008 stands |
+| 1 | Module layout and `go.work`. Move the existing code, which ADR 0009 already put on the standard library, into the framework group (with `core/yaml` and `gox/check`), `kit`, `mobile` and `gox-ts`, and rewrite the import paths in the example, the generator templates, the docs and the AI packs. Then replace the MCP SDK (`garmi/mcp`, `kit/jsonrpc`) and goimports (`kit/imports`) |
+| 2 | Basics most apps need: `web` errors and guards, `auth`, `jwt`, `health`, `ratelimit`, `forms`, `openapi`, `cache`, `cron`, `mail` |
+| 3 (on demand) | Application patterns and reliability: `cqrs`, `resilience`, `outbox`, `idempotency`, `locks`, `queue`, `webhooks`, `events`, `httpclient`. Built when Garmi's users ask for them; until then the ports leave room for community modules |
+| 4 (on demand) | Reach: `i18n`, `storage`, `websocket`. Same rule as priority 3 |
+| Deferred (no date) | Each needs its own ADR: `garmi/graphql` (replacing gqlgen), `microservices` (transports, with brokers as adapters), `workflows`, `ai` (an LLM client port), `pwa` (`@angular/service-worker`), `ui` (a `.gox` component library with ARIA, the counterpart of `@angular/material`, `cdk`, `aria`, `google-maps` and `youtube-player`) |
+| Parked (no date) | `garmi/tsstrip`, which would strip TypeScript types so that rendering `.ts` templates no longer needs tsc. Whether rendering should work without tsc is undecided; until then ADR 0008 stands |
 
 Each integration in priorities 2–4 gets a short design note (API, ports, adapters) before it is
 built.
 
-## Open questions
+## Decisions
 
-Each of these must be answered before this ADR can be accepted:
+The open questions of the proposal were answered on 2026-12-04:
 
-1. **Versioning:** should the framework group share one version (as proposed), or should every
-   module have its own version?
-2. **Kit:** the proposal (§4) puts the runtime utilities in framework modules (`core/yaml`,
-   `gox/check`) and keeps one `garmi/kit` module for the tooling utilities. Is that split right,
-   or should `kit` be one module per utility, or its tooling packages `internal` to the CLI?
-3. **Names that clash with the standard library:** the packages `http` and `testing` force an
-   import alias next to `net/http` and `testing`. Alternatives are `garmi/web` and
-   `garmi/testkit`.
-4. **The root module:** what remains in `github.com/fessalonline/garmi` once its code moves out?
-   It could hold only the examples and documentation, or it could be an umbrella that requires
-   the framework group.
-5. **CQRS:** does a message bus fit Garmi's explicit wiring, given generated registration and
-   startup checks?
-6. **Scope:** are priorities 3 and 4 Garmi's job, or better left to the community on top of the
-   ports?
-7. **GraphQL and tsc:** when do the deferred `garmi/graphql` and the parked `garmi/tsstrip` get
-   decided?
+1. **Versioning:** the framework group shares one version, and all its modules are tagged
+   together. Each integration has its own version, as in NestJS (§1).
+2. **Kit:** the runtime utilities live in framework modules (`core/yaml`, `gox/check`), and one
+   `garmi/kit` module holds the tooling utilities (§4). Not one module per utility, and not
+   `internal` packages.
+3. **Names that clash with the standard library:** `garmi/web` and `garmi/testkit`, so no import
+   aliases are needed next to `net/http` and `testing` (§1, §3).
+4. **The root module:** it keeps only the examples and the documentation. It is not an umbrella
+   module (§1).
+5. **CQRS:** it fits, but only with handlers registered by generated code and checked at
+   startup. A bus that resolves handlers at runtime is not allowed (§7).
+6. **Scope:** priority 2 is Garmi's job. Priorities 3 and 4 are built only when users ask for
+   them (§9).
+7. **GraphQL and tsc:** `garmi/graphql` stays deferred and `garmi/tsstrip` parked. Neither has a
+   date, and neither blocks priority 1 (§9).
 
 ## Consequences if accepted
 
@@ -252,12 +266,12 @@ Each of these must be answered before this ADR can be accepted:
   - No framework module has a third-party requirement.
   - The pinned tools drop to tsc and gqlgen.
 - **Import paths change:** every import path in the example, the generator templates, the docs
-  and the AI packs changes (for example `garmi/pkg/modkit` → `garmi/core`), as does the install
-  path of the CLI.
+  and the AI packs changes (for example `garmi/pkg/modkit` → `garmi/core`, `garmi/pkg/mvc` →
+  `garmi/web`), as does the install path of the CLI.
 - **Garmi owns more code:**
   - priority 1 adds about 2,500 lines beyond ADR 0009;
-  - priorities 2–4 add an estimated 15,000–20,000 lines over time, each module covered by
-    tests.
+  - priority 2 adds an estimated 6,000–8,000 lines; priorities 3–4, if users ask for them,
+    another 8,000–12,000; each module covered by tests.
 - **Releasing gets harder:**
   - each module has its own tags, changelog and CI job;
   - modules are released in dependency order;
