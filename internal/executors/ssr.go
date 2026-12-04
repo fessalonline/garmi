@@ -21,14 +21,14 @@ import (
 
 // SSRBuild compiles a project's .gox pages:
 //   - every page and layout is parsed and its frontmatter validated;
-//   - Scriggo pages are checked with Scriggo's parser (type checking happens
-//     when the server compiles them with its globals at startup);
-//   - quicktemplate/templ pages are transpiled into codegenDir and compiled
-//     with qtc / templ generate;
+//   - `script: go` pages are parsed as html/template with their layout (type
+//     checking happens when the server compiles them with its globals at
+//     startup);
+//   - `script: ts` pages and .ts templates are compiled to JavaScript;
 //   - dist/ssr/manifest.json lists every page with its file-system route.
 //
-// Options: pages (default "pages"), layouts (default "layouts"),
-// codegenDir (default "views"), package (templ package, default "views").
+// Options: pages (default "pages"), layouts (default "layouts"), views
+// (default "views").
 type SSRBuild struct{}
 
 // Name implements scheduler.Executor.
@@ -39,24 +39,20 @@ func (SSRBuild) Prepare(ctx context.Context, t *scheduler.Task) (scheduler.Invoc
 	args := []string{
 		"pages=" + t.Option("pages", "pages"),
 		"layouts=" + t.Option("layouts", "layouts"),
-		"codegenDir=" + t.Option("codegenDir", "views"),
-		"package=" + t.Option("package", "views"),
 	}
 	return scheduler.Invocation{Command: "garmi:ssr-build", Args: args, Dir: t.Project.Rel,
-		Extra: []string{ToolQtc.Describe(), ToolTempl.Describe(), tsIdentity(ctx)}}, nil
+		Extra: []string{tsIdentity(ctx)}}, nil
 }
 
 // PageEntry is one page in the SSR manifest.
 type PageEntry struct {
 	File      string         `json:"file"`
 	Route     string         `json:"route"`
-	Engine    gox.EngineName `json:"engine"`
 	Script    gox.Script     `json:"script"`
 	SSR       bool           `json:"ssr"`
 	Layout    string         `json:"layout,omitempty"`
 	WASM      string         `json:"wasm,omitempty"`
 	Platforms []gox.Platform `json:"platforms"`
-	Generated string         `json:"generated,omitempty"`
 	// Compiled is the JavaScript of a `script: ts` page (dist/ssr/ts/...).
 	Compiled string `json:"compiled,omitempty"`
 }
@@ -72,7 +68,6 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 	dir := t.Project.Dir
 	pagesDir := t.Option("pages", "pages")
 	layoutsDir := t.Option("layouts", "layouts")
-	codegenDir := t.Option("codegenDir", "views")
 
 	layouts, err := loadDocs(dir, layoutsDir)
 	if err != nil {
@@ -119,8 +114,7 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 	if len(pages) == 0 && len(tsPageFiles) == 0 {
 		return fmt.Errorf("ssr-build: no .gox or .ts pages under %s/%s", t.Project.Rel, pagesDir)
 	}
-	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: layoutByName})
-	var codegen []*gox.CodegenTemplate
+	engine := gox.NewHTML(gox.HTMLOptions{Layouts: layoutByName})
 	var errs []string
 	rels := sortedKeys(pages)
 	routes := map[string]string{}
@@ -128,18 +122,15 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 	for _, rel := range rels {
 		d := pages[rel]
 		fm := d.Frontmatter
-		entry := PageEntry{File: path.Join(pagesDir, rel), Route: RouteFor(rel), Engine: fm.Engine, Script: fm.Script,
+		entry := PageEntry{File: path.Join(pagesDir, rel), Route: RouteFor(rel), Script: fm.Script,
 			SSR: fm.SSR, Layout: fm.Layout, WASM: fm.WASM, Platforms: fm.Platforms}
 		if prev, dup := routes[entry.Route]; dup {
 			errs = append(errs, fmt.Sprintf("%s: route %s is also served by %s", entry.File, entry.Route, prev))
 		}
 		routes[entry.Route] = entry.File
-		switch fm.Engine {
-		case gox.EngineScriggo:
-			if fm.Script == gox.ScriptTS {
-				tsPages[rel] = d
-				break
-			}
+		if fm.Script == gox.ScriptTS {
+			tsPages[rel] = d
+		} else {
 			check := d
 			if tsLayouts[fm.Layout] {
 				// The .ts layout wraps the page at runtime; check the page alone.
@@ -150,19 +141,6 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 			if err := engine.Check(check); err != nil {
 				errs = append(errs, err.Error())
 			}
-		case gox.EngineQuicktemplate, gox.EngineTempl:
-			var e gox.Engine = gox.NewQuicktemplate()
-			if fm.Engine == gox.EngineTempl {
-				e = gox.NewTempl(t.Option("package", "views"))
-			}
-			tmpl, err := e.Compile(d)
-			if err != nil {
-				errs = append(errs, err.Error())
-				break
-			}
-			ct := tmpl.(*gox.CodegenTemplate)
-			entry.Generated = path.Join(codegenDir, ct.FileName)
-			codegen = append(codegen, ct)
 		}
 		man.Pages = append(man.Pages, entry)
 	}
@@ -170,11 +148,6 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 		return fmt.Errorf("ssr-build: %d page error(s):\n  %s", len(errs), strings.Join(errs, "\n  "))
 	}
 
-	if len(codegen) > 0 {
-		if err := writeCodegen(ctx, dir, codegenDir, codegen, out); err != nil {
-			return err
-		}
-	}
 	compiled, err := compileTS(ctx, t, pagesDir, tsPages, templates, out)
 	if err != nil {
 		return err
@@ -199,7 +172,7 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 		if fm.Layout != "" && !hasLayout(fm.Layout) {
 			return fmt.Errorf("ssr-build: %s: unknown layout %q", f, fm.Layout)
 		}
-		entry := PageEntry{File: f, Route: RouteFor(rel), Engine: fm.Engine, Script: gox.ScriptTS,
+		entry := PageEntry{File: f, Route: RouteFor(rel), Script: gox.ScriptTS,
 			SSR: fm.SSR, Layout: fm.Layout, WASM: fm.WASM, Platforms: fm.Platforms}
 		if err == nil {
 			entry.Compiled = tsmap.OutDir + "/" + gox.TSTemplateName(f) + ".js"
@@ -223,40 +196,6 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 		return err
 	}
 	fmt.Fprintf(out, "checked %d page(s) and %d layout(s); wrote dist/ssr/manifest.json\n", len(man.Pages), len(man.Layouts))
-	return nil
-}
-
-func writeCodegen(ctx context.Context, dir, codegenDir string, files []*gox.CodegenTemplate, out io.Writer) error {
-	target := filepath.Join(dir, filepath.FromSlash(codegenDir))
-	if err := os.MkdirAll(target, 0o755); err != nil {
-		return err
-	}
-	var qt, tp bool
-	for _, f := range files {
-		if err := os.WriteFile(filepath.Join(target, f.FileName), f.Source, 0o644); err != nil {
-			return err
-		}
-		qt = qt || f.Engine == gox.EngineQuicktemplate
-		tp = tp || f.Engine == gox.EngineTempl
-	}
-	if qt {
-		argv, err := ToolQtc.Command()
-		if err != nil {
-			return err
-		}
-		if err := runCmd(ctx, dir, out, append(argv, "-dir="+codegenDir)...); err != nil {
-			return fmt.Errorf("qtc: %w", err)
-		}
-	}
-	if tp {
-		argv, err := ToolTempl.Command()
-		if err != nil {
-			return err
-		}
-		if err := runCmd(ctx, dir, out, append(argv, "generate", "-path", codegenDir)...); err != nil {
-			return fmt.Errorf("templ generate: %w", err)
-		}
-	}
 	return nil
 }
 

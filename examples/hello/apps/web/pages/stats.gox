@@ -11,7 +11,7 @@ interface Props {
   path: string;
 }
 
-const stack: string[] = ["Go", "Scriggo", "TypeScript 7.1", "goja"];
+const stack: string[] = ["Go", "html/template", "TypeScript 7.1", "goja"];
 
 function shout(s: string): string {
   return s.toUpperCase();

@@ -2,7 +2,7 @@
 
 // Command [[ .Name ]] is a WASM island, compiled with TinyGo by `garmi run wasm`
 // into dist/wasm/[[ .Name ]].wasm. A page that declares `wasm: [[ .Name ]]` renders
-// it with {{ island("[[ .Name ]]", state) }}; the server writes state as JSON into
+// it with {{ island "[[ .Name ]]" .state }}; the server writes state as JSON into
 // window.__INITIAL_STATE__[<instance id>].
 package main
 
@@ -13,7 +13,7 @@ import (
 )
 
 // State is the island's initial state. It must match, field for field, the
-// value the page passes to island("[[ .Name ]]", …).
+// value the page passes to {{ island "[[ .Name ]]" … }}.
 type State struct {
 	Count int `json:"count"`
 }

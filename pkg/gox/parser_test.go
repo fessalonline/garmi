@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseSegmentsAndPositions(t *testing.T) {
-	src := "---\nssr: true\n---\n<p>{{ name }}</p>\n{% if x %}y{% end %}{# note #}\n"
+	src := "---\nscript: ts\n---\n<p>{{ name }}</p>\n{% if x %}y{% end %}{# note #}\n"
 	doc, err := Parse("p.gox", []byte(src))
 	require.NoError(t, err)
 	assert.Equal(t, 4, doc.BodyLine)
@@ -37,7 +37,7 @@ func TestParseSegmentsAndPositions(t *testing.T) {
 }
 
 func TestParseIgnoresDelimitersInStrings(t *testing.T) {
-	doc, err := Parse("p.gox", []byte(`{% s := "%}" %}{{ "}}" + s }}`))
+	doc, err := Parse("p.gox", []byte("---\nscript: ts\n---\n"+`{% s := "%}" %}{{ "}}" + s }}`))
 	require.NoError(t, err)
 	require.Len(t, doc.Segments, 2)
 	assert.Equal(t, ` s := "%}" `, doc.Segments[0].Content)
@@ -105,4 +105,31 @@ func TestPlainScriptTagIsText(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, doc.Segments, 1)
 	assert.Equal(t, SegText, doc.Segments[0].Kind)
+}
+
+func TestParseRejectsScriggoSyntax(t *testing.T) {
+	tests := []struct{ src, want string }{
+		{"<p>\n{% if x %}y{% end %}", "p.gox:2:1: {% if … %} is Scriggo syntax; write {{ if … }}"},
+		{"{% for _, u := range users %}", "{% for … %} is Scriggo syntax; write {{ range .items }}"},
+		{"{% n := 1 %}", "statements are Scriggo syntax"},
+		{"a {# note #}", "p.gox:1:3: {# … #} is Scriggo syntax; write {{/* … */}}"},
+		{"{{ Content() }}", "{{ Content() }} is Scriggo syntax; write {{ Content }}"},
+		{"{{ upper(title) }}", "{{ upper(…) }} is Scriggo syntax; call functions without parentheses: {{ upper arg1 arg2 }}"},
+		{`{{ form.Errors["name"] }}`, "{{ form.Errors[…] }} is Scriggo syntax; write {{ index .form.Errors key }}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.src, func(t *testing.T) {
+			_, err := Parse("p.gox", []byte(tt.src))
+			assert.ErrorContains(t, err, tt.want)
+		})
+	}
+
+	for _, ok := range []string{
+		`{{ printf "%s(x)" .a }}`,
+		`{{/* it's {% fine %} */}}{{ .a }}`,
+		"{{ (index .m 0) }}",
+	} {
+		_, err := Parse("p.gox", []byte(ok))
+		assert.NoError(t, err, ok)
+	}
 }

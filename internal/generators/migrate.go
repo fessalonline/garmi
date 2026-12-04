@@ -953,7 +953,7 @@ func migrateNext(ctx *Context, proj *workspace.Project, o Options) (*Plan, error
 		if layout != "" {
 			fmt.Fprintf(&b, "---\nlayout: %s\n---\n", layout)
 		}
-		fmt.Fprintf(&b, "{# Migrated from %s by `garmi g migrate --from=nextjs`. TODO(migrate): port the JSX markup to HTML\n   with {{ }} expressions; data fetching moves to the page's Data function or a controller. #}\n", f)
+		fmt.Fprintf(&b, "{{/* Migrated from %s by `garmi g migrate --from=nextjs`. TODO(migrate): port the JSX markup to HTML\n   with html/template actions ({{ .name }}); data fetching moves to the page's Data function or a controller. */}}\n", f)
 		fmt.Fprintf(&b, "<h1>%s</h1>\n<p>Migrated from <code>%s</code>.</p>\n", goIdent(strings.ReplaceAll(strings.Trim(path.Base(strings.TrimSuffix(target, ".gox")), "[]"), "index", "home")), f)
 		p.add(out, []byte(b.String()))
 	}

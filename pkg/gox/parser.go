@@ -133,7 +133,56 @@ func Parse(name string, src []byte) (*Document, error) {
 		}
 		doc.Frontmatter.Script = ScriptTS
 	}
+	if doc.Frontmatter.Script == ScriptGo {
+		if err := rejectScriggo(doc); err != nil {
+			return nil, err
+		}
+	}
 	return doc, nil
+}
+
+var (
+	callSyntax  = regexp.MustCompile(`^\s*([A-Za-z_][\w.]*)\(`)
+	indexSyntax = regexp.MustCompile(`^\s*\.?([A-Za-z_][\w.]*)\[`)
+)
+
+// rejectScriggo reports Scriggo syntax in a `script: go` body, which html/template replaced
+// (ADR 0009), with the html/template form to use instead.
+func rejectScriggo(doc *Document) error {
+	for _, s := range doc.Segments {
+		var msg string
+		switch s.Kind {
+		case SegStmt:
+			word, _, _ := strings.Cut(strings.TrimSpace(s.Content), " ")
+			switch word {
+			case "if":
+				msg = "{% if … %} is Scriggo syntax; write {{ if … }} (conditions are functions: {{ if eq .a .b }})"
+			case "else":
+				msg = "{% else %} is Scriggo syntax; write {{ else }} or {{ else if … }}"
+			case "for":
+				msg = "{% for … %} is Scriggo syntax; write {{ range .items }} … {{ end }}"
+			case "end":
+				msg = "{% end %} is Scriggo syntax; write {{ end }}"
+			default:
+				msg = "{% … %} statements are Scriggo syntax; .gox pages use html/template actions ({{ … }}): move the logic to Go"
+			}
+		case SegComment:
+			msg = "{# … #} is Scriggo syntax; write {{/* … */}}"
+		case SegExpr:
+			if m := callSyntax.FindStringSubmatch(s.Content); m != nil {
+				msg = fmt.Sprintf("{{ %s(…) }} is Scriggo syntax; call functions without parentheses: {{ %s arg1 arg2 }}", m[1], m[1])
+				if m[1] == ContentVar {
+					msg = "{{ Content() }} is Scriggo syntax; write {{ Content }}"
+				}
+			} else if m := indexSyntax.FindStringSubmatch(s.Content); m != nil {
+				msg = fmt.Sprintf("{{ %s[…] }} is Scriggo syntax; write {{ index .%s key }}", m[1], strings.TrimPrefix(m[1], "."))
+			}
+		}
+		if msg != "" {
+			return &Error{File: doc.Name, Line: s.Line, Col: s.Col, Msg: msg}
+		}
+	}
+	return nil
 }
 
 // MustParse is Parse that panics on error; intended for tests and embedded pages.
@@ -201,6 +250,15 @@ func (p *scanner) block(d delim) error {
 	i := start + len(d.open)
 	for i < len(p.src) {
 		c := p.src[i]
+		if d.kind == SegExpr && strings.HasPrefix(p.src[i:], "/*") {
+			// A comment, {{/* … */}}: quotes inside it are not strings.
+			end := strings.Index(p.src[i+2:], "*/")
+			if end < 0 {
+				break
+			}
+			i += 2 + end + 2
+			continue
+		}
 		if d.kind != SegComment && (c == '"' || c == '\'' || c == '`') {
 			end := skipString(p.src, i)
 			if end < 0 {

@@ -26,12 +26,10 @@ func DefaultLayout(rel string, has func(name string) bool) string {
 }
 
 // ApplyDefaultLayout sets the layout of a document that names none, unless
-// it says "layout: none". Only scriggo pages (including "script: ts" pages)
-// get a default: quicktemplate and templ layouts are composed by the
-// ssr-build executor. Loaders call it before any layout override.
+// it says "layout: none". Loaders call it before any layout override.
 func (d *Document) ApplyDefaultLayout(rel string, has func(name string) bool) {
 	fm := &d.Frontmatter
-	if fm.Layout != "" || fm.NoLayout || fm.Engine != EngineScriggo {
+	if fm.Layout != "" || fm.NoLayout {
 		return
 	}
 	fm.Layout = DefaultLayout(rel, has)

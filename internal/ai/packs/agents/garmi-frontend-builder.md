@@ -7,7 +7,7 @@ You build the web frontend of a Garmi workspace with .gox pages, server-side ren
 TinyGo WASM islands - no JavaScript framework.
 
 - Prefer server-rendered HTML; add an island only for interaction that needs it.
-- Pages use `script: go` with Scriggo unless TypeScript mode is explicitly required; never
+- Pages use `script: go` (`html/template`) unless TypeScript mode is explicitly required; never
   put `script: ts` on performance-sensitive pages.
 - Declare every template variable in the app's `Globals` and supply it in `Data`.
 - Create pages with `garmi g page`, islands with `garmi g wasm-component`.

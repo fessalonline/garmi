@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"io/fs"
 	"path"
@@ -17,7 +18,6 @@ import (
 	"sync"
 
 	"github.com/dop251/goja"
-	"github.com/open2b/scriggo/native"
 )
 
 // .ts templates (ADR 0008): pages, views and layouts written as TypeScript
@@ -137,7 +137,7 @@ func FrontmatterFromJSON(file string, b []byte) (Frontmatter, error) {
 		}
 		return fm, err
 	}
-	for _, k := range []string{"script", "engine"} {
+	for _, k := range []string{"script"} {
 		if keys[k] {
 			return fm, fmt.Errorf("%s: export const page: %q is not an option of a .ts template", file, k)
 		}
@@ -147,23 +147,23 @@ func FrontmatterFromJSON(file string, b []byte) (Frontmatter, error) {
 }
 
 // Layout wraps rendered content: a .ts layout, or a .gox layout compiled
-// with Scriggo.CompileLayout (see ScriggoLayout).
+// with HTML.CompileLayout (see HTMLLayout).
 type Layout interface {
 	RenderLayout(ctx context.Context, w io.Writer, vars map[string]any, content string) error
 }
 
-// ScriggoLayout adapts a layout compiled with Scriggo.CompileLayout.
-func ScriggoLayout(t Template) Layout { return scriggoLayout{t} }
+// HTMLLayout adapts a layout compiled with HTML.CompileLayout.
+func HTMLLayout(t Template) Layout { return htmlLayout{t} }
 
-type scriggoLayout struct{ t Template }
+type htmlLayout struct{ t Template }
 
-func (l scriggoLayout) RenderLayout(ctx context.Context, w io.Writer, vars map[string]any, content string) error {
+func (l htmlLayout) RenderLayout(ctx context.Context, w io.Writer, vars map[string]any, content string) error {
 	lvars := make(map[string]any, len(vars)+1)
 	for k, v := range vars {
 		lvars[k] = v
 	}
-	html := native.HTML(content)
-	lvars[ContentVar] = func() native.HTML { return html }
+	html := template.HTML(content)
+	lvars[ContentVar] = func() template.HTML { return html }
 	return l.t.Render(ctx, w, lvars)
 }
 

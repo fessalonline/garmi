@@ -37,8 +37,6 @@ func TestApplyDefaultLayout(t *testing.T) {
 		{"explicit layout kept", "---\nlayout: admin\n---\nx", "admin"},
 		{"layout: none", "---\nlayout: none\n---\nx", ""},
 		{"ts page", "<script lang=\"ts\">let a = 1</script>x", "main"},
-		{"templ page gets none", "---\nengine: templ\n---\nx", ""},
-		{"quicktemplate page gets none", "---\nengine: quicktemplate\n---\nx", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

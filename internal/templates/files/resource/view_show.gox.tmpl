@@ -1,8 +1,8 @@
-<h1>{{ [[ .EntityLower ]].Name }}</h1>
+<h1>{{ .[[ .EntityLower ]].Name }}</h1>
 <p>
-  <a href="[[ .Route ]]/{{ [[ .EntityLower ]].ID }}/edit">Edit</a> ·
+  <a href="[[ .Route ]]/{{ .[[ .EntityLower ]].ID }}/edit">Edit</a> ·
   <a href="[[ .Route ]]">All [[ .PluralWords ]]</a>
 </p>
-<form method="post" action="[[ .Route ]]/{{ [[ .EntityLower ]].ID }}/delete">
+<form method="post" action="[[ .Route ]]/{{ .[[ .EntityLower ]].ID }}/delete">
   <button type="submit">Delete</button>
 </form>

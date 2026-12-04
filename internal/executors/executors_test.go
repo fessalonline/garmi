@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -90,9 +89,9 @@ func TestToolCommandFallsBackToPinnedGoRun(t *testing.T) {
 	assert.Equal(t, []string{"go", "run", "github.com/99designs/gqlgen@" + ToolGqlgen.Version}, argv)
 
 	LookPath = notFound
-	_, err = ToolTempl.Command()
+	_, err = ToolGqlgen.Command()
 	assert.ErrorIs(t, err, ErrGoNotAvailable)
-	assert.Contains(t, err.Error(), "templ is not on PATH")
+	assert.Contains(t, err.Error(), "gqlgen is not on PATH")
 }
 
 func TestToolPrefersPinnedBuild(t *testing.T) {
@@ -136,22 +135,16 @@ func TestToolEnsureWithoutGo(t *testing.T) {
 
 func TestSSRBuildWritesManifest(t *testing.T) {
 	dir := writeFiles(t, map[string]string{
-		"layouts/main.gox":     "<main>{{ Content() }}</main>\n",
-		"pages/index.gox":      "---\nlayout: main\n---\n<h1>Home</h1>\n",
-		"pages/users/[id].gox": "<p>user</p>\n",
-		"pages/qt.gox":         "---\nengine: quicktemplate\nssr: true\n---\n<p>{{ p.Name }}</p>\n",
+		"layouts/main.gox":     "<main>{{ Content }}</main>\n",
+		"pages/index.gox":      "---\nlayout: main\n---\n<h1>{{ .title }}</h1>\n",
+		"pages/users/[id].gox": "<p>user {{ upper .id }}</p>\n",
+		"pages/old.gox":        "---\nengine: quicktemplate\n---\n<p></p>\n",
 	})
-	// quicktemplate pages need qtc; make it unavailable so the error is the
-	// named one rather than a fake success.
-	orig := LookPath
-	t.Cleanup(func() { LookPath = orig })
-	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	var out bytes.Buffer
 	err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
-	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrGoNotAvailable), err.Error())
+	assert.ErrorContains(t, err, "pages/old.gox:2:1: the engine key was removed (ADR 0009)")
 
-	require.NoError(t, os.Remove(filepath.Join(dir, "pages/qt.gox")))
+	require.NoError(t, os.Remove(filepath.Join(dir, "pages/old.gox")))
 	out.Reset()
 	require.NoError(t, SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out))
 	b, err := os.ReadFile(filepath.Join(dir, "dist/ssr/manifest.json"))
@@ -165,10 +158,14 @@ func TestSSRBuildWritesManifest(t *testing.T) {
 }
 
 func TestSSRBuildReportsTemplateErrors(t *testing.T) {
-	dir := writeFiles(t, map[string]string{"pages/bad.gox": "{% if %}\n"})
-	err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &bytes.Buffer{})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "pages/bad.gox")
+	for src, want := range map[string]string{
+		"<p>\n{{ if }}\n":       "pages/bad.gox:2: missing value for if",
+		"{% if x %}{% end %}\n": "pages/bad.gox:1:1: {% if … %} is Scriggo syntax",
+	} {
+		dir := writeFiles(t, map[string]string{"pages/bad.gox": src})
+		err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &bytes.Buffer{})
+		assert.ErrorContains(t, err, want, src)
+	}
 }
 
 func TestTypecheckTypeScript(t *testing.T) {
@@ -313,7 +310,7 @@ export default function layout(p: { title: string }, content: SafeHTML): SafeHTM
 func TestSSRBuildTSTemplates(t *testing.T) {
 	files := map[string]string{
 		"pages/index.ts":       tsPage,
-		"pages/about.gox":      "<p>{{ title }}</p>\n",
+		"pages/about.gox":      "<p>{{ .title }}</p>\n",
 		"layouts/main.ts":      tsLayout,
 		"lib/fmt.ts":           "export function shout(s: string): string { return s.toUpperCase(); }\n",
 		"views/x/props.gen.ts": "export interface P { a: string }\n",
@@ -335,7 +332,7 @@ func TestSSRBuildTSTemplates(t *testing.T) {
 		man := readManifest(dir)
 		assert.Equal(t, []string{"main"}, man.Layouts)
 		require.Len(t, man.Pages, 2)
-		assert.Equal(t, PageEntry{File: "pages/about.gox", Route: "/about", Engine: gox.EngineScriggo, Script: gox.ScriptGo, SSR: true, Layout: "main", Platforms: []gox.Platform{gox.PlatformWeb}}, man.Pages[0])
+		assert.Equal(t, PageEntry{File: "pages/about.gox", Route: "/about", Script: gox.ScriptGo, SSR: true, Layout: "main", Platforms: []gox.Platform{gox.PlatformWeb}}, man.Pages[0])
 		assert.Equal(t, "/", man.Pages[1].Route)
 		assert.Equal(t, "main", man.Pages[1].Layout)
 		assert.Empty(t, man.Pages[1].Compiled)
@@ -344,7 +341,7 @@ func TestSSRBuildTSTemplates(t *testing.T) {
 		err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
 		assert.ErrorContains(t, err, "route / is also served by pages/index.gox")
 		require.NoError(t, os.Remove(filepath.Join(dir, "pages/index.gox")))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "layouts/main.gox"), []byte("{{ Content() }}"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "layouts/main.gox"), []byte("{{ Content }}"), 0o644))
 		err = SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
 		assert.ErrorContains(t, err, `layout "main" is both layouts/main.gox and layouts/main.ts`)
 	})

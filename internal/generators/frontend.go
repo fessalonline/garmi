@@ -185,7 +185,7 @@ func genWasmComponent(ctx *Context, o Options) (*Plan, error) {
 		return nil, err
 	}
 	p.Notes = append(p.Notes,
-		fmt.Sprintf("use it in a page: frontmatter `wasm: %s` and {{ island(\"%s\", map[string]any{\"count\": 0}) }}", name, name),
+		fmt.Sprintf("use it in a page: frontmatter `wasm: %s` and {{ island \"%s\" .state }}, where state is a JSON-serializable variable", name, name),
 		fmt.Sprintf("build with TinyGo: garmi run wasm %s (garmi run serve rebuilds islands on change)", proj.Name))
 	return p, nil
 }

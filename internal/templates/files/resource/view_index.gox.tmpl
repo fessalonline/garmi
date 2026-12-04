@@ -1,11 +1,11 @@
 <h1>[[ .Title ]]</h1>
 <p><a href="[[ .Route ]]/new">New [[ .EntityLower ]]</a></p>
-{% if len([[ .PluralLower ]]) == 0 %}
+{{ if not .[[ .PluralLower ]] }}
 <p>No [[ .PluralWords ]] yet.</p>
-{% else %}
+{{ else }}
 <ul>
-{% for _, row := range [[ .PluralLower ]] %}
-  <li><a href="[[ .Route ]]/{{ row.ID }}">{{ row.Name }}</a></li>
-{% end %}
+{{ range .[[ .PluralLower ]] }}
+  <li><a href="[[ .Route ]]/{{ .ID }}">{{ .Name }}</a></li>
+{{ end }}
 </ul>
-{% end %}
+{{ end }}

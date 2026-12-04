@@ -32,8 +32,6 @@ type Tool struct {
 // Pinned tool versions.
 var (
 	ToolGqlgen = Tool{Binary: "gqlgen", Package: "github.com/99designs/gqlgen", Version: "v0.17.98"}
-	ToolQtc    = Tool{Binary: "qtc", Package: "github.com/valyala/quicktemplate/qtc", Version: "v1.8.0"}
-	ToolTempl  = Tool{Binary: "templ", Package: "github.com/a-h/templ/cmd/templ", Version: "v0.3.1118"}
 )
 
 // ErrGoNotAvailable is returned when the go command is missing.

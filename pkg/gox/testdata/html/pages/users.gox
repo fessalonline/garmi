@@ -1,0 +1,19 @@
+---
+script: go
+ssr: true
+wasm: userFilter
+layout: main
+platforms: [web, ios]
+---
+{{/* The user list page. */}}
+<h1>{{ .title }}</h1>
+{{- if not .users }}
+<p>No users.</p>
+{{- else }}
+<ul>
+{{- range .users }}
+  <li data-id="{{ .ID }}">{{ .Name }}{{ if .Admin }} (admin){{ end }}</li>
+{{- end }}
+</ul>
+{{- end }}
+<a href="/search?q={{ .query }}">search</a>

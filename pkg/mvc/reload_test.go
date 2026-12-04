@@ -45,7 +45,7 @@ func TestReloadServesEditsAndNewPages(t *testing.T) {
 		require.NoError(t, os.Chtimes(p, later, later))
 	}
 	write("pages/index.gox", "<p>v1</p>")
-	write("pages/users/[id].gox", "<p>user {{ id }}</p>")
+	write("pages/users/[id].gox", "<p>user {{ .id }}</p>")
 	views, err := Load(os.DirFS(dir), Options{Reload: true, Globals: map[string]any{"id": (*string)(nil)}})
 	require.NoError(t, err)
 	r := routing.New()
@@ -99,7 +99,7 @@ func TestReloadServesEditedViews(t *testing.T) {
 		require.NoError(t, os.Chtimes(p, at, at))
 	}
 	write("pages/index.gox", "<p>home</p>", 0)
-	write("views/items/show.gox", "<p>v1 {{ item }}</p>", 0)
+	write("views/items/show.gox", "<p>v1 {{ .item }}</p>", 0)
 	views, err := Load(os.DirFS(dir), Options{Reload: true, ViewSets: []ViewSet{{Dir: "items", Vars: map[string]any{"item": (*string)(nil)}}}})
 	require.NoError(t, err)
 	render := func() string {
@@ -108,7 +108,7 @@ func TestReloadServesEditedViews(t *testing.T) {
 		return rec.Body.String()
 	}
 	assert.Equal(t, "<p>v1 a</p>", render())
-	write("views/items/show.gox", "<p>v2 {{ item }}</p>", 5)
+	write("views/items/show.gox", "<p>v2 {{ .item }}</p>", 5)
 	views.rl.checked = time.Time{} // skip the 200ms throttle
 	assert.Equal(t, "<p>v2 a</p>", render())
 }

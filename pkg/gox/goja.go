@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/dop251/goja"
-	"github.com/open2b/scriggo/native"
+	"html/template"
 )
 
 // GojaOptions configures the TypeScript-mode runtime.
@@ -19,8 +19,8 @@ type GojaOptions struct {
 	// the ssr-build executor (TypeScript 7.1 transpileModule, CommonJS). It
 	// returns an error wrapping fs.ErrNotExist when there is none.
 	CompiledJS func(doc *Document) ([]byte, error)
-	// Layouts compiles the page's layout (a `script: go` Scriggo layout).
-	Layouts *Scriggo
+	// Layouts compiles the page's layout (a `script: go` .gox layout).
+	Layouts *HTML
 }
 
 // Goja runs `script: ts` pages. It is opt-in and slower than the Go
@@ -33,17 +33,10 @@ type Goja struct {
 // NewGoja returns the TypeScript-mode runtime.
 func NewGoja(opts GojaOptions) *Goja { return &Goja{opts: opts} }
 
-// Name implements Engine. TypeScript pages keep `engine: scriggo` (their
-// layout engine); the runtime is selected by `script: ts`.
-func (*Goja) Name() EngineName { return EngineScriggo }
-
 // Compile implements Engine.
 func (g *Goja) Compile(doc *Document) (Template, error) {
 	if doc.Frontmatter.Script != ScriptTS {
 		return nil, fmt.Errorf("gox: %s is a `script: go` page; compile it with a Go engine", doc.Name)
-	}
-	if doc.Frontmatter.Engine != EngineScriggo {
-		return nil, fmt.Errorf("%w: %s: `script: ts` pages use engine scriggo (for their layout), not %q", ErrEngineMismatch, doc.Name, doc.Frontmatter.Engine)
 	}
 	if g.opts.CompiledJS == nil {
 		return nil, fmt.Errorf("%s: %w", doc.Name, ErrTSNotCompiled)
@@ -160,7 +153,7 @@ func (t *gojaTemplate) Render(ctx context.Context, w io.Writer, vars map[string]
 	for k, v := range vars {
 		lvars[k] = v
 	}
-	content := native.HTML(page.String())
-	lvars[ContentVar] = func() native.HTML { return content }
+	content := template.HTML(page.String())
+	lvars[ContentVar] = func() template.HTML { return content }
 	return t.layout.Render(ctx, w, lvars)
 }

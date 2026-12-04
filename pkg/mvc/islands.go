@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"strings"
-
-	"github.com/open2b/scriggo/native"
 
 	"github.com/fessalonline/garmi/pkg/routing"
 )
@@ -19,7 +18,7 @@ const IslandsPrefix = "/_garmi/islands/"
 
 // IslandVar is the template function that renders an island root:
 //
-//	{{ island("counter", state) }}
+//	{{ island "counter" .state }}
 //
 // It writes <garmi-island name="counter" id="counter-1">, stores state (as
 // JSON) in window.__INITIAL_STATE__["counter-1"], and, on the first call in a
@@ -27,8 +26,8 @@ const IslandsPrefix = "/_garmi/islands/"
 // island its `wasm` frontmatter names (per-route code splitting).
 const IslandVar = "island"
 
-// IslandFunc is the type of the island template function.
-type IslandFunc = func(name string, state any) native.HTML
+// IslandFunc is the type of the island template function. An error stops the render.
+type IslandFunc = func(name string, state any) (template.HTML, error)
 
 // islandRenderer numbers island instances within one response.
 type islandRenderer struct {
@@ -37,17 +36,17 @@ type islandRenderer struct {
 	loaded bool
 }
 
-func (ir *islandRenderer) render(name string, state any) native.HTML {
+func (ir *islandRenderer) render(name string, state any) (template.HTML, error) {
 	want := ir.page.Doc.Frontmatter.WASM
 	if name != want {
 		if want == "" {
-			panic(fmt.Errorf("island %q: page %s has no `wasm` frontmatter; add `wasm: %s`", name, ir.page.File, name))
+			return "", fmt.Errorf("island %q: page %s has no `wasm` frontmatter; add `wasm: %s`", name, ir.page.File, name)
 		}
-		panic(fmt.Errorf("island %q: page %s declares `wasm: %s`; a page ships only the island its frontmatter names", name, ir.page.File, want))
+		return "", fmt.Errorf("island %q: page %s declares `wasm: %s`; a page ships only the island its frontmatter names", name, ir.page.File, want)
 	}
 	js, err := json.Marshal(state) // escapes <, > and & so the script cannot be closed early
 	if err != nil {
-		panic(fmt.Errorf("island %q: state is not JSON-serializable: %w", name, err))
+		return "", fmt.Errorf("island %q: state is not JSON-serializable: %w", name, err)
 	}
 	ir.n++
 	id := fmt.Sprintf("%s-%d", name, ir.n)
@@ -62,7 +61,7 @@ func (ir *islandRenderer) render(name string, state any) native.HTML {
 		fmt.Fprintf(&b, `<script>(()=>{const n=%s,go=new Go();WebAssembly.instantiateStreaming(fetch(%q+n+".wasm"),go.importObject)`+
 			`.then(r=>go.run(r.instance)).catch(e=>console.error("garmi island "+n+":",e));})();</script>`, nameJS, IslandsPrefix)
 	}
-	return native.HTML(b.String())
+	return template.HTML(b.String()), nil
 }
 
 // withIslands adds the island declaration to the template globals.

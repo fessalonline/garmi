@@ -15,7 +15,7 @@ import (
 )
 
 // Typecheck checks a project in one cacheable task: Go (`go vet ./...`),
-// every .gox file (parse, frontmatter, Scriggo syntax), and, with the native
+// every .gox file (parse, frontmatter, html/template syntax), and, with the native
 // TypeScript 7.1 compiler (pkg/tsmap), the TypeScript of `script: ts` pages
 // and standalone .ts files.
 //
@@ -98,10 +98,10 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 			}
 		}
 	}
-	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: layouts})
+	engine := gox.NewHTML(gox.HTMLOptions{Layouts: layouts})
 	for _, f := range sortedKeys(docs) {
 		d := docs[f]
-		if d.Frontmatter.Engine == gox.EngineScriggo && d.Frontmatter.Script == gox.ScriptGo {
+		if d.Frontmatter.Script == gox.ScriptGo {
 			if tsLayouts[d.Frontmatter.Layout] {
 				// A .ts layout wraps the page at runtime; check the page alone.
 				c := *d

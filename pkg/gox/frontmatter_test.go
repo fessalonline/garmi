@@ -16,19 +16,18 @@ func TestFrontmatterDefaultsWithoutBlock(t *testing.T) {
 }
 
 func TestFrontmatterFullAndBodyPosition(t *testing.T) {
-	src := "---\nscript: ts\nengine: templ\nssr: false\nwasm: counter\nlayout: admin/base\nplatforms: [web, android]\n---\n<p>x</p>\n"
+	src := "---\nscript: ts\nssr: false\nwasm: counter\nlayout: admin/base\nplatforms: [web, android]\n---\n<p>x</p>\n"
 	fm, off, line, err := ParseFrontmatter("a.gox", []byte(src))
 	require.NoError(t, err)
 	assert.Equal(t, Frontmatter{
 		Script:    ScriptTS,
-		Engine:    EngineTempl,
 		SSR:       false,
 		WASM:      "counter",
 		Layout:    "admin/base",
 		Platforms: []Platform{PlatformWeb, PlatformAndroid},
 	}, fm)
 	assert.Equal(t, "<p>x</p>\n", src[off:])
-	assert.Equal(t, 9, line)
+	assert.Equal(t, 8, line)
 }
 
 func TestFrontmatterPartialKeepsDefaults(t *testing.T) {
@@ -52,7 +51,7 @@ func TestFrontmatterErrors(t *testing.T) {
 	}{
 		"unclosed":         {"---\nscript: go\n<p>", "a.gox:1:1: frontmatter opened with --- but never closed"},
 		"bad script":       {"---\nscript: python\n---\n", "a.gox:2:9: script must be one of: go, ts"},
-		"bad engine":       {"---\nssr: true\nengine: jet\n---\n", "a.gox:3:9: engine must be one of"},
+		"engine removed":   {"---\nssr: true\nengine: scriggo\n---\n", "a.gox:3:1: the engine key was removed (ADR 0009)"},
 		"ssr not bool":     {"---\nssr: \"yes\"\n---\n", "a.gox:2:6: ssr must be a boolean"},
 		"wasm not ident":   {"---\nwasm: my-island\n---\n", `a.gox:2:7: wasm must be an island name (a Go identifier), got "my-island"`},
 		"layout traversal": {"---\nlayout: ../x\n---\n", "a.gox:2:9: layout must be a name"},

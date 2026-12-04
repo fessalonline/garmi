@@ -1,15 +1,15 @@
 ---
 layout: main
 ---
-{% if form.ID == 0 %}
+{{ if eq .form.ID 0 }}
 <h1>New order</h1>
 <form method="post" action="/orders">
-{% else %}
+{{ else }}
 <h1>Edit order</h1>
-<form method="post" action="/orders/{{ form.ID }}">
-{% end %}
-  <label>Name <input name="name" value="{{ form.Name }}" required></label>
-  {% if msg := form.Errors["name"]; msg != "" %}<p role="alert">{{ msg }}</p>{% end %}
+<form method="post" action="/orders/{{ .form.ID }}">
+{{ end }}
+  <label>Name <input name="name" value="{{ .form.Name }}" required></label>
+  {{ with index .form.Errors "name" }}<p role="alert">{{ . }}</p>{{ end }}
   <button type="submit">Save</button>
 </form>
 <p><a href="/orders">Cancel</a></p>

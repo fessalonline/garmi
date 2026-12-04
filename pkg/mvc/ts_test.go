@@ -21,10 +21,10 @@ import (
 func tsApp(t *testing.T, extra fstest.MapFS) (fstest.MapFS, fstest.MapFS) {
 	t.Helper()
 	app := fstest.MapFS{
-		"layouts/main.gox":            {Data: []byte("<html>{{ Content() }}</html>")},
+		"layouts/main.gox":            {Data: []byte("<html>{{ Content }}</html>")},
 		"layouts/plain.ts":            {Data: []byte("plain layout source")},
 		"pages/index.ts":              {Data: []byte("index source")},
-		"pages/wrapped.gox":           {Data: []byte("---\nlayout: plain\n---\n<p>{{ title }}</p>")},
+		"pages/wrapped.gox":           {Data: []byte("---\nlayout: plain\n---\n<p>{{ .title }}</p>")},
 		"pages/bare.ts":               {Data: []byte("bare source")},
 		"views/products/show.ts":      {Data: []byte("show source")},
 		"views/products/list.ts":      {Data: []byte("list source")},
@@ -107,7 +107,7 @@ func TestTSTemplateErrors(t *testing.T) {
 		err   string
 	}{
 		{"route served twice", fstest.MapFS{"pages/index.gox": {Data: []byte("x")}}, "both map to route /"},
-		{"layout in both languages", fstest.MapFS{"layouts/plain.gox": {Data: []byte("{{ Content() }}")}}, `layout "plain" is both`},
+		{"layout in both languages", fstest.MapFS{"layouts/plain.gox": {Data: []byte("{{ Content }}")}}, `layout "plain" is both`},
 		{"view in both languages", fstest.MapFS{"views/products/show.gox": {Data: []byte("x")}}, `view "products/show" is both`},
 	}
 	for _, tc := range tests {

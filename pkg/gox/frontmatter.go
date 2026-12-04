@@ -1,10 +1,9 @@
 // Package gox parses and compiles .gox files: YAML frontmatter followed by an
-// HTML body interleaved with {% statement %} and {{ expression }} blocks.
+// html/template body ({{ .title }}, {{ if }}, {{ range }}, {{ end }}).
 //
-// Scriggo (the default engine) compiles pages at startup and renders them at
-// runtime with contextual autoescaping. quicktemplate and templ are
-// compile-time code generators: gox transpiles the body to their source
-// format and the ssr-build executor runs the generator.
+// The html/template engine (NewHTML) parses and type checks pages at startup
+// and renders them with contextual escaping. `script: ts` pages, whose
+// {{ }} and {% %} blocks hold TypeScript, run on the goja runtime (NewGoja).
 package gox
 
 import (
@@ -26,16 +25,6 @@ const (
 	ScriptTS Script = "ts"
 )
 
-// EngineName names a template engine.
-type EngineName string
-
-// Supported engines.
-const (
-	EngineScriggo       EngineName = "scriggo"
-	EngineQuicktemplate EngineName = "quicktemplate"
-	EngineTempl         EngineName = "templ"
-)
-
 // Platform is a build target for a page.
 type Platform string
 
@@ -50,8 +39,6 @@ const (
 type Frontmatter struct {
 	// Script is "go" (default) or "ts" (opt-in, slower).
 	Script Script
-	// Engine is "scriggo" (default), "quicktemplate" or "templ".
-	Engine EngineName
 	// SSR renders the page on the server. Defaults to true.
 	SSR bool
 	// WASM names the island this page hydrates, if any. Must be an identifier.
@@ -71,7 +58,6 @@ type Frontmatter struct {
 func DefaultFrontmatter() Frontmatter {
 	return Frontmatter{
 		Script:    ScriptGo,
-		Engine:    EngineScriggo,
 		SSR:       true,
 		Platforms: []Platform{PlatformWeb},
 	}
@@ -184,11 +170,7 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter, keys map[string
 			}
 			fm.Script = Script(s)
 		case "engine":
-			s, err := scalar(v)
-			if err != nil || !slices.Contains([]EngineName{EngineScriggo, EngineQuicktemplate, EngineTempl}, EngineName(s)) {
-				return at(v, "engine must be one of: scriggo, quicktemplate, templ")
-			}
-			fm.Engine = EngineName(s)
+			return at(k, "the engine key was removed (ADR 0009): .gox pages render with html/template; delete the key, and render a page that needs generated code from a Go handler")
 		case "ssr":
 			var b bool
 			if v.Kind != yaml.ScalarNode || v.Decode(&b) != nil || v.Tag != yaml.BoolTag {
@@ -228,7 +210,7 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter, keys map[string
 			}
 			fm.Platforms = ps
 		default:
-			return at(k, "unknown frontmatter key %q (allowed: script, engine, ssr, wasm, layout, platforms)", key)
+			return at(k, "unknown frontmatter key %q (allowed: script, ssr, wasm, layout, platforms)", key)
 		}
 	}
 	return nil

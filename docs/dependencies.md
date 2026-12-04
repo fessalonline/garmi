@@ -8,7 +8,7 @@ issue and, if it changes the architecture, an ADR. Then it is added to this file
 change.
 
 ADR 0009 is implemented step by step. This file shows the state of the
-`adr-0009-steps-3-7` branch: steps 1 to 5 are done, and steps 6 and 7 remain (see
+`adr-0009-steps-3-7` branch: steps 1 to 6 are done, and step 7 remains (see
 [Remaining steps](#remaining-steps)).
 
 ## Go modules Garmi imports
@@ -17,7 +17,6 @@ ADR 0009 is implemented step by step. This file shows the state of the
 |---|---|---|---|---|
 | `github.com/dop251/goja` | Running TypeScript templates (`.ts` and `script: ts` pages) | `pkg/gox` (`goja.go`, `tstemplate.go`) | The standard library has no JavaScript engine | Kept |
 | `github.com/modelcontextprotocol/go-sdk` | The MCP server, `garmi ai mcp` | `internal/ai/mcp` | MCP compliance (protocol versions, sessions, schemas) is best left to the reference SDK | Kept |
-| `github.com/open2b/scriggo` | The default `.gox` engine | `pkg/gox/scriggo.go`, `pkg/mvc` | `html/template` replaces it | To be replaced (step 6) |
 
 Their own dependencies (`golang.org/x/sys`, `golang.org/x/text`, `github.com/google/jsonschema-go`
 and others) are listed as indirect in `go.mod`. `go mod graph` shows which module needs each.
@@ -33,8 +32,6 @@ with `go install`. `garmi doctor` reports them.
 | TypeScript 7.1 compiler (`github.com/microsoft/TypeScript/tsc/cmd/tsc`) | `garmi run ssr`, `garmi run typecheck`, MCP `resolve_types` ([ADR 0008](adr/0008-typescript-templates-on-the-native-compiler.md)) | No TypeScript compiler in Go's standard library | Kept |
 | gqlgen (`github.com/99designs/gqlgen`) | `garmi g graphql`, the `graphql-gen` executor | No GraphQL code generator | Kept |
 | goimports (`golang.org/x/tools/cmd/goimports`) | `garmi fmt` | `go/format` formats code but cannot add or remove imports | Kept |
-| qtc (`github.com/valyala/quicktemplate/qtc`) | `.gox` pages with `engine: quicktemplate` | `html/template` | To be removed (step 6) |
-| templ (`github.com/a-h/templ/cmd/templ`) | `.gox` pages with `engine: templ` | `html/template` | To be removed (step 6) |
 
 ## What generated apps import
 
@@ -56,25 +53,20 @@ generated tests use only the `testing` package. Two optional generators bring in
 | `github.com/spf13/cobra` (with `pflag`, `mousetrap`) | `internal/cli/command` on `flag`: subcommands and aliases, flags before or after arguments, `-x` shorthands, persistent and required flags, argument checks, generated help and "did you mean" suggestions. `garmi completion` is dropped | 3 |
 | `gopkg.in/yaml.v3` | `pkg/yaml`, a YAML subset with line and column on every node and error: block and flow mappings and sequences, plain and quoted scalars, comments; strict decoding (unknown and duplicate keys are errors), `UnmarshalYAML`, and `Marshal`, whose `garmi-ai.yaml` output matches yaml.v3's byte for byte. Anchors, aliases, tags, block scalars, multi-line scalars and multiple documents are errors. `garmi g graphql` and `g wasm-component` now add their task to `project.yaml` as one inserted line, keeping comments | 4 |
 | Air (`github.com/air-verse/air`, pinned tool) | `garmi run serve` builds with `go build`, runs the app in its own process group, rebuilds on `.go` and `.sql` changes and restarts it (interrupt, then kill after 2 s). A failed build keeps the running app. Each start sends the browser `reload` once the app accepts connections | 5 |
+| `github.com/open2b/scriggo` | `.gox` bodies are `html/template` (`pkg/gox/htmltemplate.go`). A Garmi checker (`pkg/gox/check.go`) walks the parse trees with the declared Go types, so an unknown variable, field, method or template still stops the app at startup with the `.gox` line and column. Pages render with contextual escaping, which also blocks `javascript:` URLs. Scriggo syntax is a parse error naming the replacement | 6 |
+| qtc and templ (pinned tools), with the `engine:` frontmatter key | `html/template` for every `script: go` page; `engine:` is an error with a migration message | 6 |
 
 ## Remaining steps
 
 These are the remaining steps of [ADR 0009](adr/0009-standard-library-first.md), one signed-off
 commit each.
 
-6. **`.gox` on `html/template` in place of Scriggo.** This is a breaking change to the template
-   syntax.
-   - Pages use `{{ .title }}`, `{{ if }}`, `{{ range }}` and `{{ end }}`. Layouts use
-     `{{ Content }}`, and islands use `{{ island "counter" .state }}`.
-   - A Garmi type checker keeps the startup check against the declared Go types.
-   - `html/template` also blocks `javascript:` URLs.
-   - The quicktemplate and templ engines and the `engine:` key are removed.
-   - Every generator template, the example, the tests and the AI packs move to the new syntax.
 7. **Documentation.**
    - `project.md` §5–§7 and §9, the templates, MVC and API guides, `docs/architecture.md`,
      `docs/quickstart.md`, the README and the AI packs, all for the new `.gox` syntax and the
      removed tools.
    - This file, which ends with goja and the MCP SDK as the only imported modules.
 
-Until step 6 lands, `.gox` pages use the Scriggo syntax described in the
-[templates guide](site/guides/templates.html).
+Until step 7 lands, the [templates guide](site/guides/templates.html) still describes the
+Scriggo syntax. `.gox` pages use `html/template`: `{{ .title }}`, `{{ if }}`, `{{ range }}`,
+`{{ end }}`, `{{ Content }}` in layouts and `{{ island "counter" .state }}` for islands.

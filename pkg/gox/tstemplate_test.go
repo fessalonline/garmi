@@ -172,11 +172,11 @@ func TestTSLayouts(t *testing.T) {
 	assert.Equal(t, `<main title="&lt;x&gt;"><p>&lt;x&gt;</p></main>`, out.String())
 
 	// A .ts page in a .gox layout.
-	scriggo := NewScriggo(ScriggoOptions{Globals: map[string]any{"s": (*string)(nil)}})
-	gl, err := scriggo.CompileLayout(MustParse("layouts/g.gox", []byte("<body>{{ Content() }}|{{ s }}</body>")))
+	engine := NewHTML(HTMLOptions{Globals: map[string]any{"s": (*string)(nil)}})
+	gl, err := engine.CompileLayout(MustParse("layouts/g.gox", []byte("<body>{{ Content }}|{{ .s }}</body>")))
 	require.NoError(t, err)
 	out.Reset()
-	require.NoError(t, WithLayout(page, ScriggoLayout(gl)).Render(context.Background(), &out, vars))
+	require.NoError(t, WithLayout(page, HTMLLayout(gl)).Render(context.Background(), &out, vars))
 	assert.Equal(t, `<body><p>&lt;x&gt;</p>|&lt;x&gt;</body>`, out.String())
 }
 

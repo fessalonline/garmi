@@ -5,7 +5,6 @@ go 1.26.0
 require (
 	github.com/dop251/goja v0.0.0-20261202220427-71e94f4462ff
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/open2b/scriggo v0.62.0
 )
 
 require (
@@ -21,4 +20,5 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 )

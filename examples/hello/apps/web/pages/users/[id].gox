@@ -1,5 +1,5 @@
 ---
 layout: main
 ---
-<h1>{{ title }}</h1>
+<h1>{{ .title }}</h1>
 <p>This is <code>pages/users/[id].gox</code>, served at /users/:id.</p>

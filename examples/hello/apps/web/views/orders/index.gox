@@ -3,12 +3,12 @@ layout: main
 ---
 <h1>Orders</h1>
 <p><a href="/orders/new">New order</a></p>
-{% if len(orders) == 0 %}
+{{ if not .orders }}
 <p>No orders yet.</p>
-{% else %}
+{{ else }}
 <ul>
-{% for _, row := range orders %}
-  <li><a href="/orders/{{ row.ID }}">{{ row.Name }}</a></li>
-{% end %}
+{{ range .orders }}
+  <li><a href="/orders/{{ .ID }}">{{ .Name }}</a></li>
+{{ end }}
 </ul>
-{% end %}
+{{ end }}

@@ -30,9 +30,9 @@ func TestRouteFor(t *testing.T) {
 
 func TestLoadRegisterAndRender(t *testing.T) {
 	fsys := fstest.MapFS{
-		"layouts/main.gox":     {Data: []byte("<html><title>{{ title }}</title>{{ Content() }}</html>")},
-		"pages/index.gox":      {Data: []byte("---\nlayout: main\n---\n<h1>{{ title }}</h1>")},
-		"pages/users/[id].gox": {Data: []byte("<p>user {{ id }}</p>")},
+		"layouts/main.gox":     {Data: []byte("<html><title>{{ .title }}</title>{{ Content }}</html>")},
+		"pages/index.gox":      {Data: []byte("---\nlayout: main\n---\n<h1>{{ .title }}</h1>")},
+		"pages/users/[id].gox": {Data: []byte("<p>user {{ .id }}</p>")},
 		"pages/app.gox":        {Data: []byte("---\nplatforms: [ios]\n---\nmobile only")},
 	}
 	v, err := Load(fsys, Options{Globals: map[string]any{"title": (*string)(nil), "id": (*string)(nil)}})
@@ -57,8 +57,8 @@ func TestLoadRegisterAndRender(t *testing.T) {
 }
 
 func TestLoadErrors(t *testing.T) {
-	_, err := Load(fstest.MapFS{"pages/a.gox": {Data: []byte("{{ nope }}")}}, Options{})
-	assert.ErrorContains(t, err, "undefined: nope")
+	_, err := Load(fstest.MapFS{"pages/a.gox": {Data: []byte("{{ .nope }}")}}, Options{})
+	assert.ErrorContains(t, err, "undefined variable .nope")
 	_, err = Load(fstest.MapFS{
 		"pages/a/index.gox": {Data: []byte("x")},
 		"pages/a.gox":       {Data: []byte("y")},
@@ -68,8 +68,8 @@ func TestLoadErrors(t *testing.T) {
 
 func TestPlatformAndLayoutOverride(t *testing.T) {
 	fsys := fstest.MapFS{
-		"layouts/main.gox":   {Data: []byte("<web>{{ Content() }}</web>")},
-		"layouts/mobile.gox": {Data: []byte("<mobile>{{ Content() }}</mobile>")},
+		"layouts/main.gox":   {Data: []byte("<web>{{ Content }}</web>")},
+		"layouts/mobile.gox": {Data: []byte("<mobile>{{ Content }}</mobile>")},
 		"pages/index.gox":    {Data: []byte("---\nlayout: main\nplatforms: [web, ios, android]\n---\nhome")},
 		"pages/admin.gox":    {Data: []byte("---\nlayout: main\n---\nadmin")},
 	}
@@ -90,11 +90,11 @@ type product struct {
 
 func viewFS() fstest.MapFS {
 	return fstest.MapFS{
-		"layouts/main.gox":        {Data: []byte("<title>{{ title }}</title><main>{{ Content() }}</main>")},
+		"layouts/main.gox":        {Data: []byte("<title>{{ .title }}</title><main>{{ Content }}</main>")},
 		"pages/index.gox":         {Data: []byte("<p>home</p>")},
-		"views/products/show.gox": {Data: []byte("---\nlayout: main\n---\n<h1>{{ product.Name }}</h1>")},
-		"views/products/list.gox": {Data: []byte("{% for _, p := range products %}<li>{{ p.ID }}</li>{% end %}")},
-		"views/plain.gox":         {Data: []byte("---\nlayout: none\n---\n<p>plain {{ title }}</p>")},
+		"views/products/show.gox": {Data: []byte("---\nlayout: main\n---\n<h1>{{ .product.Name }}</h1>")},
+		"views/products/list.gox": {Data: []byte("{{ range .products }}<li>{{ .ID }}</li>{{ end }}")},
+		"views/plain.gox":         {Data: []byte("---\nlayout: none\n---\n<p>plain {{ .title }}</p>")},
 	}
 }
 

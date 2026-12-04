@@ -33,8 +33,8 @@ import (
 //     /__garmi/hmr: "reload" after a .gox page, layout, island or app
 //     restart, "css" after a stylesheet change.
 //   - .gox changes, and changes to .ts templates in pages/, layouts/ and
-//     views/, also re-run the ssr-build executor (manifest, TypeScript
-//     compilation, quicktemplate/templ code generation). An app with
+//     views/, also re-run the ssr-build executor (manifest, html/template
+//     parse check, TypeScript compilation). An app with
 //     TypeScript templates is compiled once at startup too.
 //   - With TinyGo, islands/<name> are rebuilt into dist/wasm on change.
 //   - Output of every process is streamed with a colored project prefix.

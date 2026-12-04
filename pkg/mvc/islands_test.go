@@ -16,12 +16,13 @@ import (
 
 func TestIslands(t *testing.T) {
 	fsys := fstest.MapFS{
-		"pages/counter.gox": {Data: []byte("---\nwasm: counter\n---\n<h1>c</h1>{{ island(\"counter\", map[string]any{\"count\": 3, \"x\": \"</script>\"}) }}{{ island(\"counter\", 7) }}")},
-		"pages/wrong.gox":   {Data: []byte("---\nwasm: counter\n---\n{{ island(\"chart\", 1) }}")},
-		"pages/none.gox":    {Data: []byte("{{ island(\"counter\", 1) }}")},
+		"pages/counter.gox": {Data: []byte("---\nwasm: counter\n---\n<h1>c</h1>{{ island \"counter\" .state }}{{ island \"counter\" 7 }}")},
+		"pages/wrong.gox":   {Data: []byte("---\nwasm: counter\n---\n{{ island \"chart\" 1 }}")},
+		"pages/none.gox":    {Data: []byte("{{ island \"counter\" 1 }}")},
 	}
 	islands := fstest.MapFS{"counter.wasm": {Data: []byte("\x00asm")}, "wasm_exec.js": {Data: []byte("// glue")}}
-	v, err := Load(fsys, Options{Islands: islands})
+	state := map[string]any{"count": 3, "x": "</script>"}
+	v, err := Load(fsys, Options{Islands: islands, Globals: map[string]any{"state": state}})
 	require.NoError(t, err)
 	r := routing.New()
 	require.NoError(t, v.Register(r, nil))

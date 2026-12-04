@@ -1,0 +1,10 @@
+---
+ssr: true
+---
+<!DOCTYPE html>
+<html>
+<head><title>{{ .title }}</title></head>
+<body>
+<main>{{ Content }}</main>
+</body>
+</html>

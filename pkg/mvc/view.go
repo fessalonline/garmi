@@ -36,7 +36,7 @@ type Options struct {
 	// PagesDir and LayoutsDir are directories inside the file system.
 	// Defaults: "pages" and "layouts".
 	PagesDir, LayoutsDir string
-	// Globals declares template variables and functions (see gox.ScriggoOptions).
+	// Globals declares template variables and functions (see gox.HTMLOptions).
 	Globals map[string]any
 	// Platform keeps only pages that declare it (default "web").
 	Platform gox.Platform
@@ -101,10 +101,10 @@ type Views struct {
 	rl *reloader
 }
 
-// Load parses and compiles every page and view in fsys. Scriggo pages are
-// compiled with opts.Globals, and views with opts.Globals plus the Vars of
-// their ViewSet; quicktemplate/templ pages must be served through their
-// generated code and are rejected here.
+// Load parses, type checks and compiles every page and view in fsys: pages
+// with opts.Globals, and views with opts.Globals plus the Vars of their
+// ViewSet. A template that uses an undeclared variable, field or function
+// is an error here, at startup.
 func Load(fsys fs.FS, opts Options) (*Views, error) {
 	v, err := load(fsys, opts)
 	if err != nil {
@@ -167,7 +167,7 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 			}
 		}
 	}
-	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: goxLayouts, Globals: withIslands(opts.Globals)})
+	engine := gox.NewHTML(gox.HTMLOptions{Layouts: goxLayouts, Globals: withIslands(opts.Globals)})
 	seen := map[string]string{}
 	for _, rel := range sortedKeys(pages) {
 		d := pages[rel]
@@ -196,7 +196,7 @@ type loader struct {
 	v  *Views
 	ts *gox.TSEngine
 	// layouts maps a layout name to its .gox or .ts document; goxLayouts
-	// holds the .gox ones, which Scriggo composes itself.
+	// holds the .gox ones, which the html/template engine composes itself.
 	layouts, goxLayouts map[string]*gox.Document
 	// notCompiled records .ts templates whose compiled JavaScript is
 	// missing or stale.
@@ -210,8 +210,8 @@ func (l *loader) hasLayout(name string) bool { _, ok := l.layouts[name]; return 
 // documents and .gox layouts; .ts templates and .ts layouts run on goja
 // and are composed with gox.WithLayout. decls are the variables the
 // template declares: when TypeScript renders, missing ones get their zero
-// value, as Scriggo gives them.
-func (l *loader) compile(d *gox.Document, engine *gox.Scriggo, decls map[string]any) (gox.Template, error) {
+// value, as the html/template engine gives them.
+func (l *loader) compile(d *gox.Document, engine *gox.HTML, decls map[string]any) (gox.Template, error) {
 	t, ts, err := l.compileLayout(d, engine)
 	if err != nil || !ts {
 		return t, err
@@ -221,7 +221,7 @@ func (l *loader) compile(d *gox.Document, engine *gox.Scriggo, decls map[string]
 
 // compileLayout compiles d with its layout; ts reports whether TypeScript
 // renders any part of it.
-func (l *loader) compileLayout(d *gox.Document, engine *gox.Scriggo) (_ gox.Template, ts bool, _ error) {
+func (l *loader) compileLayout(d *gox.Document, engine *gox.HTML) (_ gox.Template, ts bool, _ error) {
 	t, err := l.compileParts(d, engine)
 	if err != nil {
 		return nil, false, err
@@ -233,7 +233,7 @@ func (l *loader) compileLayout(d *gox.Document, engine *gox.Scriggo) (_ gox.Temp
 	return t, ld != nil && gox.IsTSTemplate(ld.Name), nil
 }
 
-func (l *loader) compileParts(d *gox.Document, engine *gox.Scriggo) (gox.Template, error) {
+func (l *loader) compileParts(d *gox.Document, engine *gox.HTML) (gox.Template, error) {
 	if err := l.notCompiled[d]; err != nil {
 		return l.warn(err), nil
 	}
@@ -257,7 +257,7 @@ func (l *loader) compileParts(d *gox.Document, engine *gox.Scriggo) (gox.Templat
 	default:
 		doc := d
 		if tsLayout {
-			// Scriggo knows only .gox layouts; the .ts layout wraps the result.
+			// The html/template engine knows only .gox layouts; the .ts layout wraps the result.
 			c := *d
 			c.Frontmatter.Layout = ""
 			doc = &c
@@ -282,7 +282,7 @@ func (l *loader) compileParts(d *gox.Document, engine *gox.Scriggo) (gox.Templat
 		if err != nil {
 			return nil, err
 		}
-		return gox.WithLayout(t, gox.ScriggoLayout(lt)), nil
+		return gox.WithLayout(t, gox.HTMLLayout(lt)), nil
 	}
 	if err := l.notCompiled[layout]; err != nil {
 		return l.warn(fmt.Errorf("%s: layout %w", d.Name, err)), nil
@@ -372,8 +372,8 @@ func (l *loader) loadViews() error {
 		}
 		sets[dir] = vs
 	}
-	engines := map[string]*gox.Scriggo{}
-	engineFor := func(dir string) *gox.Scriggo {
+	engines := map[string]*gox.HTML{}
+	engineFor := func(dir string) *gox.HTML {
 		if e, ok := engines[dir]; ok {
 			return e
 		}
@@ -381,7 +381,7 @@ func (l *loader) loadViews() error {
 		for k, decl := range sets[dir].Vars {
 			globals[k] = decl
 		}
-		e := gox.NewScriggo(gox.ScriggoOptions{Layouts: l.goxLayouts, Globals: globals})
+		e := gox.NewHTML(gox.HTMLOptions{Layouts: l.goxLayouts, Globals: globals})
 		engines[dir] = e
 		return e
 	}

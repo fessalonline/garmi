@@ -84,8 +84,8 @@ function raw(v) { return { __goxRaw: String(v) }; }
 
 func TestGojaRendersCompiledPageInLayout(t *testing.T) {
 	doc := MustParse("pages/stats.gox", []byte(strings.Replace(tsPage, "script: ts\n", "script: ts\nlayout: main\n", 1)))
-	layout := MustParse("layouts/main.gox", []byte("<main data-site=\"{{ site }}\">{{ Content() }}</main>"))
-	scr := NewScriggo(ScriggoOptions{Layouts: map[string]*Document{"main": layout}, Globals: map[string]any{"site": (*string)(nil)}})
+	layout := MustParse("layouts/main.gox", []byte("<main data-site=\"{{ .site }}\">{{ Content }}</main>"))
+	scr := NewHTML(HTMLOptions{Layouts: map[string]*Document{"main": layout}, Globals: map[string]any{"site": (*string)(nil)}})
 	g := NewGoja(GojaOptions{Layouts: scr, CompiledJS: func(d *Document) ([]byte, error) {
 		return []byte(CompiledJSHeader(d) + jsFor), nil
 	}})

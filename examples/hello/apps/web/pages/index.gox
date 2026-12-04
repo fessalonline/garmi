@@ -2,6 +2,6 @@
 layout: main
 platforms: [web, ios, android]
 ---
-<h1>{{ title }}</h1>
-<p>{{ tagline }}</p>
-<p>Served by Garmi from <code>pages/index.gox</code> at {{ path }}.</p>
+<h1>{{ .title }}</h1>
+<p>{{ .tagline }}</p>
+<p>Served by Garmi from <code>pages/index.gox</code> at {{ .path }}.</p>
