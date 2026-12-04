@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
-
-	"go.uber.org/fx"
 )
 
 // Hook is a named pair of lifecycle callbacks. Either callback may be nil.
@@ -22,14 +23,12 @@ var ErrLifecycleStarted = errors.New("modkit: lifecycle already started")
 
 // Lifecycle runs OnStart hooks in registration order and OnStop hooks in reverse
 // order. If an OnStart hook fails, the hooks that already started are stopped.
-//
-// It is backed by go.uber.org/fx, used strictly for lifecycle management: the
-// fx.App contains a single fx.Invoke that appends hooks and never provides or
-// resolves any dependency.
+// It uses only the standard library (ADR 0009).
 type Lifecycle struct {
 	mu          sync.Mutex
 	hooks       []Hook
-	app         *fx.App
+	started     bool
+	running     int // hooks[:running] have started and not yet stopped
 	StopTimeout time.Duration
 }
 
@@ -42,47 +41,57 @@ func NewLifecycle() *Lifecycle {
 func (l *Lifecycle) Append(hooks ...Hook) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.app != nil {
+	if l.started {
 		return ErrLifecycleStarted
 	}
 	l.hooks = append(l.hooks, hooks...)
 	return nil
 }
 
-// Start runs every OnStart hook in order.
+// Start runs every OnStart hook in order. When one fails, the hooks that
+// already started are stopped in reverse order and the errors are returned.
 func (l *Lifecycle) Start(ctx context.Context) error {
 	l.mu.Lock()
-	if l.app != nil {
-		l.mu.Unlock()
+	defer l.mu.Unlock()
+	if l.started {
 		return ErrLifecycleStarted
 	}
-	hooks := append([]Hook(nil), l.hooks...)
-	app := fx.New(
-		fx.NopLogger,
-		fx.Invoke(func(lc fx.Lifecycle) {
-			for _, h := range hooks {
-				lc.Append(toFxHook(h))
+	l.started = true
+	for _, h := range l.hooks {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(err, l.stopLocked(context.WithoutCancel(ctx)))
+		}
+		if h.OnStart != nil {
+			if err := h.OnStart(ctx); err != nil {
+				return errors.Join(fmt.Errorf("start %s: %w", h.Name, err), l.stopLocked(context.WithoutCancel(ctx)))
 			}
-		}),
-	)
-	l.app = app
-	l.mu.Unlock()
-	if err := app.Err(); err != nil {
-		return fmt.Errorf("modkit: building lifecycle: %w", err)
+		}
+		l.running++
 	}
-	return app.Start(ctx)
+	return nil
 }
 
-// Stop runs every OnStop hook in reverse order. Stopping a lifecycle that was
-// never started is a no-op.
+// Stop runs the OnStop hook of every started hook in reverse order and
+// returns their errors joined. Stopping a lifecycle that was never started
+// is a no-op.
 func (l *Lifecycle) Stop(ctx context.Context) error {
 	l.mu.Lock()
-	app := l.app
-	l.mu.Unlock()
-	if app == nil {
-		return nil
+	defer l.mu.Unlock()
+	return l.stopLocked(ctx)
+}
+
+func (l *Lifecycle) stopLocked(ctx context.Context) error {
+	var errs []error
+	for ; l.running > 0; l.running-- {
+		h := l.hooks[l.running-1]
+		if h.OnStop == nil {
+			continue
+		}
+		if err := h.OnStop(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("stop %s: %w", h.Name, err))
+		}
 	}
-	return app.Stop(ctx)
+	return errors.Join(errs...)
 }
 
 // Run starts the lifecycle, blocks until ctx is cancelled or the process
@@ -91,35 +100,10 @@ func (l *Lifecycle) Run(ctx context.Context) error {
 	if err := l.Start(ctx); err != nil {
 		return err
 	}
-	l.mu.Lock()
-	app := l.app
-	l.mu.Unlock()
-	select {
-	case <-ctx.Done():
-	case <-app.Wait():
-	}
+	wait, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	<-wait.Done()
+	stop()
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), l.StopTimeout)
 	defer cancel()
 	return l.Stop(stopCtx)
-}
-
-func toFxHook(h Hook) fx.Hook {
-	var fh fx.Hook
-	if h.OnStart != nil {
-		fh.OnStart = func(ctx context.Context) error {
-			if err := h.OnStart(ctx); err != nil {
-				return fmt.Errorf("start %s: %w", h.Name, err)
-			}
-			return nil
-		}
-	}
-	if h.OnStop != nil {
-		fh.OnStop = func(ctx context.Context) error {
-			if err := h.OnStop(ctx); err != nil {
-				return fmt.Errorf("stop %s: %w", h.Name, err)
-			}
-			return nil
-		}
-	}
-	return fh
 }

@@ -17,7 +17,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/mock/gomock"
 
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/scheduler/schedulertest"
@@ -293,13 +292,14 @@ func TestFailureSkipsDependentsButNotIndependents(t *testing.T) {
 	}, statuses(sum))
 }
 
-func TestPrepareErrorWithMock(t *testing.T) {
+func TestPrepareErrorWithFake(t *testing.T) {
 	ws, g := fixture(t)
-	ctrl := gomock.NewController(t)
-	m := schedulertest.NewMockExecutor(ctrl)
-	m.EXPECT().Name().Return("copy").AnyTimes()
-	m.EXPECT().Prepare(gomock.Any(), gomock.Any()).Return(scheduler.Invocation{}, errors.New("missing option main"))
-	// Execute must not be called when Prepare fails.
+	m := &schedulertest.FakeExecutor{
+		ExecName: "copy",
+		PrepareFunc: func(context.Context, *scheduler.Task) (scheduler.Invocation, error) {
+			return scheduler.Invocation{}, errors.New("missing option main")
+		},
+	}
 	s := newScheduler(m, scheduler.NewMemoryCache(), nil)
 	plan, err := scheduler.BuildPlan(ws, g, []string{"build"}, []string{"util"})
 	require.NoError(t, err)
@@ -307,6 +307,9 @@ func TestPrepareErrorWithMock(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, scheduler.StatusFailed, sum.Results[0].Status)
 	assert.EqualError(t, sum.Results[0].Err, "missing option main")
+	prepare, execute := m.Calls()
+	assert.Equal(t, 1, prepare)
+	assert.Equal(t, 0, execute, "Execute must not run when Prepare fails")
 }
 
 func TestUnknownExecutor(t *testing.T) {

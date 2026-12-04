@@ -24,8 +24,8 @@ type Tool struct {
 	Binary string
 	// Package is the Go package path for `go run pkg@version`.
 	Package string
-	// Version is the pinned version (gqlgen, qtc and templ are also recorded as
-	// tools in garmi's go.mod; Air is only run with `go run`).
+	// Version is the pinned version. Tools are installed on demand into the
+	// user tool cache; Garmi never imports them (ADR 0009).
 	Version string
 }
 
