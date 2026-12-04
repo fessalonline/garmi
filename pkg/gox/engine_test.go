@@ -185,6 +185,12 @@ func TestHTMLCompileErrors(t *testing.T) {
 		{"unclosed", "---\nlayout: main\n---\n<p>\n{{ if .title }}unclosed\n", 6, 0, "unexpected EOF"},
 		{"escape context", "{{ if .title }}<a href=\"{{ end }}\">", 1, 7, "{{if}} branches end in different contexts"},
 		{"unknown layout", "---\nlayout: nope\n---\nx", 1, 0, `unknown layout "nope"`},
+		{"too many args", "<p>{{ upper .title .title }}</p>", 1, 7, "wrong number of args for upper: want 1 got 2"},
+		{"piped too many", "{{ .title | upper .title }}", 1, 13, "wrong number of args for upper: want 1 got 2"},
+		{"builtin arity", "{{ if lt .title }}x{{ end }}", 1, 7, "wrong number of args for lt: want 2 got 1"},
+		{"variadic minimum", "{{ printf }}", 1, 4, "wrong number of args for printf: want at least 1 got 0"},
+		{"per-render function", "{{ island \"c\" }}", 1, 4, "wrong number of args for island: want 2 got 1"},
+		{"function as argument", "{{ len upper }}", 1, 8, "wrong number of args for upper: want 1 got 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -216,6 +222,10 @@ func TestHTMLRejections(t *testing.T) {
 	tmpl, err := e.Compile(MustParse("a.gox", []byte("{{ .title.Foo }}")))
 	assert.Error(t, err, "string has no Foo")
 	assert.Nil(t, tmpl)
+
+	tmpl, err = e.Compile(MustParse("a.gox", []byte("{{ .title | upper | printf }}")))
+	require.NoError(t, err, "a piped value is the last argument")
+	assert.Equal(t, "X", render(t, tmpl, map[string]any{"title": "x"}))
 
 	tmpl, err = e.Compile(MustParse("a.gox", []byte("{{ printf \"%d\" .title }}")))
 	require.NoError(t, err)

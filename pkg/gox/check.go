@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"reflect"
 	"sort"
+	"strconv"
 	"text/template/parse"
 )
 
@@ -263,6 +264,11 @@ func (c *checker) command(tree *parse.Tree, cmd *parse.CommandNode, dot ttype, s
 		c.operand(tree, a, dot, sc)
 	}
 	if id, ok := cmd.Args[0].(*parse.IdentifierNode); ok {
+		n := len(cmd.Args) - 1
+		if piped {
+			n++ // the previous command's value is the last argument
+		}
+		c.arity(tree, id, n)
 		return c.call(tree, id, cmd.Args[1:], dot, sc)
 	}
 	return c.operand(tree, cmd.Args[0], dot, sc)
@@ -303,6 +309,39 @@ func (c *checker) call(tree *parse.Tree, id *parse.IdentifierNode, args []parse.
 		return result(ft)
 	}
 	return unknown
+}
+
+// builtinArity is the number of arguments html/template's functions accept: min and max, with
+// max -1 for no limit.
+var builtinArity = map[string][2]int{
+	"not": {1, 1}, "len": {1, 1}, "ne": {2, 2}, "lt": {2, 2}, "le": {2, 2}, "gt": {2, 2}, "ge": {2, 2},
+	"eq": {2, -1}, "and": {1, -1}, "or": {1, -1}, "index": {1, -1}, "slice": {1, 4}, "call": {1, -1},
+	"printf": {1, -1}, "print": {0, -1}, "println": {0, -1}, "html": {0, -1}, "js": {0, -1}, "urlquery": {0, -1},
+}
+
+// arity reports a call of id with n arguments that the function does not accept.
+func (c *checker) arity(tree *parse.Tree, id *parse.IdentifierNode, n int) {
+	lim, ok := builtinArity[id.Ident]
+	if !ok {
+		ft, known := c.funcs[id.Ident]
+		if !known || ft.Kind() != reflect.Func {
+			return
+		}
+		lim = [2]int{ft.NumIn(), ft.NumIn()}
+		if ft.IsVariadic() {
+			lim = [2]int{ft.NumIn() - 1, -1}
+		}
+	}
+	if n < lim[0] || (lim[1] >= 0 && n > lim[1]) {
+		want := strconv.Itoa(lim[0])
+		switch {
+		case lim[1] < 0:
+			want = "at least " + want
+		case lim[1] != lim[0]:
+			want = fmt.Sprintf("%d to %d", lim[0], lim[1])
+		}
+		c.fail(tree, id, "wrong number of args for %s: want %s got %d", id.Ident, want, n)
+	}
 }
 
 // elemType is the type of t[i].
@@ -350,6 +389,7 @@ func (c *checker) operand(tree *parse.Tree, n parse.Node, dot ttype, sc *scope) 
 	case *parse.PipeNode:
 		return c.pipe(tree, n, dot, sc.child())
 	case *parse.IdentifierNode:
+		c.arity(tree, n, 0) // a function used as an argument is called without arguments
 		return c.call(tree, n, nil, dot, sc)
 	case *parse.StringNode:
 		return stringT
