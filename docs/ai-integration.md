@@ -87,7 +87,7 @@ kind, target and SHA-256 of every fragment.
 | `cache_status` | Cache statistics and per-task hits and misses |
 | `generator_invoke` | Runs a `garmi g …` generator, with optional dry run |
 | `typecheck_gox` | TypeScript diagnostics for `.gox` files, mapped to `.gox` lines and columns |
-| `resolve_types` | Type information at a `.gox` position |
+| `resolve_types` | The TypeScript type at a position in a `script: ts` `.gox` page or a `.ts` file, from the native compiler's language server (`tsc --lsp --stdio`) |
 
 Agents can only run what the workspace declares. The MCP server never executes arbitrary shell
 commands.

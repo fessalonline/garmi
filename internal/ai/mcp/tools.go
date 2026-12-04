@@ -453,7 +453,7 @@ func (s *Server) typecheckGox(ctx context.Context, _ *sdk.CallToolRequest, in ty
 }
 
 type resolveIn struct {
-	File   string `json:"file" jsonschema:"workspace-relative .gox path, e.g. apps/web/pages/stats.gox"`
+	File   string `json:"file" jsonschema:"workspace-relative path of a script: ts .gox page or a .ts file, e.g. apps/web/pages/stats.gox"`
 	Line   int    `json:"line" jsonschema:"1-based line"`
 	Column int    `json:"column" jsonschema:"1-based column (bytes)"`
 }
@@ -462,12 +462,112 @@ type resolveOut struct {
 	Type string `json:"type"`
 }
 
-// errResolveUnavailable is returned until resolve_types runs on the native
-// compiler's language server (ADR 0008, step 6).
-var errResolveUnavailable = errors.New("resolve_types is not available in this build: it is moving to the native TypeScript 7.1 language server (ADR 0008); use typecheck_gox for diagnostics")
+// resolveTypes answers with the hover text of the native compiler's
+// language server (`tsc --lsp --stdio`, ADR 0008). A .gox position is
+// mapped into the page's generated module first.
+func (s *Server) resolveTypes(ctx context.Context, _ *sdk.CallToolRequest, in resolveIn) (*sdk.CallToolResult, resolveOut, error) {
+	ws, err := workspace.Load(s.Root)
+	if err != nil {
+		return nil, resolveOut{}, err
+	}
+	file := filepath.ToSlash(filepath.Clean(in.File))
+	var proj *workspace.Project
+	for _, p := range ws.Projects {
+		if strings.HasPrefix(file, p.Rel+"/") {
+			proj = p
+		}
+	}
+	if proj == nil {
+		return nil, resolveOut{}, fmt.Errorf("%s is not in a project of this workspace", in.File)
+	}
+	pt, err := collect(proj)
+	if err != nil {
+		return nil, resolveOut{}, err
+	}
+	var path, src string
+	var off int
+	switch {
+	case strings.HasSuffix(file, ".gox"):
+		page := pt.byFile[file]
+		if page == nil {
+			return nil, resolveOut{}, fmt.Errorf("%s is not a `script: ts` page; only TypeScript has types to resolve", in.File)
+		}
+		var ok bool
+		if off, ok = page.Module.ToGenerated(in.Line, in.Column); !ok {
+			return nil, resolveOut{}, fmt.Errorf("%s:%d:%d is not inside TypeScript code ({{ }}, {%% %%} or <script lang=\"ts\">)", in.File, in.Line, in.Column)
+		}
+		path, src = page.Path, page.Module.Source
+	case strings.HasSuffix(file, ".ts") && !strings.HasSuffix(file, ".d.ts"):
+		path = filepath.Join(s.Root, filepath.FromSlash(file))
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, resolveOut{}, err
+		}
+		src = string(b)
+		if off = tsmap.ByteOffset(src, in.Line-1, 0) + in.Column - 1; in.Line < 1 || in.Column < 1 || off > len(src) {
+			return nil, resolveOut{}, fmt.Errorf("%s:%d:%d is outside the file", in.File, in.Line, in.Column)
+		}
+	default:
+		return nil, resolveOut{}, fmt.Errorf("%s: resolve_types reads `script: ts` .gox pages and .ts files", in.File)
+	}
+	if err := pt.ts.Write(); err != nil {
+		return nil, resolveOut{}, err
+	}
+	l, err := s.lsp(ctx, pt.ts)
+	if err != nil {
+		return nil, resolveOut{}, err
+	}
+	line, char := tsmap.LSPPosition(src, off)
+	text, err := l.Hover(path, line, char)
+	if err != nil {
+		s.dropLSP(pt.ts.Dir)
+		return nil, resolveOut{}, err
+	}
+	if text == "" {
+		return nil, resolveOut{}, fmt.Errorf("no type at %s:%d:%d", in.File, in.Line, in.Column)
+	}
+	return nil, resolveOut{Type: text}, nil
+}
 
-func (s *Server) resolveTypes(context.Context, *sdk.CallToolRequest, resolveIn) (*sdk.CallToolResult, resolveOut, error) {
-	return nil, resolveOut{}, errResolveUnavailable
+// lsp returns the project's language server, starting it (and building the
+// compiler, if needed) on first use or when the tsconfig changed.
+func (s *Server) lsp(ctx context.Context, proj *tsmap.Project) (*tsmap.LSP, error) {
+	cfg, err := proj.Config()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	cur := s.lsps[proj.Dir]
+	s.mu.Unlock()
+	if cur != nil && cur.config == string(cfg) {
+		return cur.lsp, nil
+	}
+	s.dropLSP(proj.Dir)
+	tsc, err := executors.TscCommand(ctx, s.Log, true)
+	if err != nil {
+		return nil, err
+	}
+	// The server outlives this request; Close stops it.
+	l, err := tsmap.StartLSP(context.Background(), tsc, proj.Dir)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lsps == nil {
+		s.lsps = map[string]*lspSession{}
+	}
+	s.lsps[proj.Dir] = &lspSession{lsp: l, config: string(cfg)}
+	return l, nil
+}
+
+func (s *Server) dropLSP(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cur := s.lsps[dir]; cur != nil {
+		_ = cur.lsp.Close()
+		delete(s.lsps, dir)
+	}
 }
 
 // --- helpers --------------------------------------------------------------------------

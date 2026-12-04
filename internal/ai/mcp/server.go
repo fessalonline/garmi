@@ -11,8 +11,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/fessalonline/garmi/pkg/tsmap"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -31,6 +33,16 @@ type Server struct {
 	// Log receives task and diagnostic output that must not go to stdout
 	// (stdout is the MCP transport in stdio mode).
 	Log io.Writer
+
+	mu   sync.Mutex
+	lsps map[string]*lspSession // project dir -> language server
+}
+
+// lspSession is a running TypeScript language server and the tsconfig it
+// was started with; a different tsconfig (files added or removed) restarts it.
+type lspSession struct {
+	lsp    *tsmap.LSP
+	config string
 }
 
 // New returns a server for the workspace at root.
@@ -46,8 +58,15 @@ func (s *Server) MCP() *sdk.Server {
 	return srv
 }
 
-// Close releases what the tools keep between calls.
-func (s *Server) Close() {}
+// Close stops the TypeScript language servers that resolve_types started.
+func (s *Server) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for dir, l := range s.lsps {
+		_ = l.lsp.Close()
+		delete(s.lsps, dir)
+	}
+}
 
 // ServeStdio serves over stdin/stdout until the client disconnects.
 func (s *Server) ServeStdio(ctx context.Context) error {

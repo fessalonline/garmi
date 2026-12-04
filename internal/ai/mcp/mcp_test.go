@@ -171,9 +171,52 @@ func TestTypeScriptToolsWithoutToolchain(t *testing.T) {
 	require.True(t, res.IsError)
 	assert.Contains(t, text(res), "TypeScript 7.1 (native compiler) is not available")
 
-	res = call(t, cs, "resolve_types", map[string]any{"file": "libs/shared/pages/bad.gox", "line": 1, "column": 1}, nil)
-	require.True(t, res.IsError)
-	assert.Contains(t, text(res), "resolve_types is not available")
+	tests := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"no compiler", map[string]any{"file": "libs/shared/pages/x.gox", "line": 4, "column": 12}, "TypeScript 7.1 (native compiler) is not available"},
+		{"not script: ts", map[string]any{"file": "libs/shared/pages/bad.gox", "line": 1, "column": 1}, "is not a `script: ts` page"},
+		{"outside TypeScript", map[string]any{"file": "libs/shared/pages/x.gox", "line": 4, "column": 2}, "is not inside TypeScript code"},
+		{"outside the workspace projects", map[string]any{"file": "README.md", "line": 1, "column": 1}, "is not in a project"},
+	}
+	for _, tc := range tests {
+		res = call(t, cs, "resolve_types", tc.args, nil)
+		require.True(t, res.IsError, tc.name)
+		assert.Contains(t, text(res), tc.want, tc.name)
+	}
+}
+
+// TestResolveTypesRealCompiler runs resolve_types on the native compiler's
+// language server named by GARMI_TSC.
+func TestResolveTypesRealCompiler(t *testing.T) {
+	if os.Getenv(executors.TscEnv) == "" {
+		t.Skip("GARMI_TSC is not set")
+	}
+	root := newWorkspace(t)
+	pages := filepath.Join(root, "libs/shared/pages")
+	require.NoError(t, os.MkdirAll(pages, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(pages, "x.gox"), []byte("---\nscript: ts\n---\n<script lang=\"ts\">\ninterface Props { count: number }\n</script>\n<p>{{ props.count }}</p>\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(pages, "y.ts"), []byte("import { html } from \"garmi\";\nexport default (p: { n: number }) => html`${p.n}`;\n"), 0o644))
+
+	cs := connect(t, root)
+	tests := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{".gox expression", map[string]any{"file": "libs/shared/pages/x.gox", "line": 7, "column": 13}, "(property) Props.count: number"},
+		{".ts property", map[string]any{"file": "libs/shared/pages/y.ts", "line": 2, "column": 47}, "(property) n: number"},
+		{".ts import", map[string]any{"file": "libs/shared/pages/y.ts", "line": 1, "column": 10}, "html(strings: TemplateStringsArray, ...values: unknown[]): SafeHTML"},
+	}
+	for _, tc := range tests {
+		var out resolveOut
+		res := call(t, cs, "resolve_types", tc.args, &out)
+		require.False(t, res.IsError, "%s: %s", tc.name, text(res))
+		assert.Contains(t, out.Type, tc.want, tc.name)
+		assert.NotContains(t, out.Type, "HTML-escapes", "%s: only the signature, not the docs", tc.name)
+	}
 }
 
 func TestHTTPTransport(t *testing.T) {

@@ -414,9 +414,11 @@ on Go: the compiler is the Go port of TypeScript (ADR 0008), and Node.js is not 
    Scriggo layout (`Scriggo.CompileLayout`) can wrap the result. A missing or stale file yields
    `ErrTSNotCompiled`: `mvc.Load` lists the page in `Views.Warnings` and the page returns 500,
    so nothing silently serves outdated code.
-5. **Expose**: `garmi run typecheck` and the MCP tool `typecheck_gox`. `resolve_types` moves
-   to the compiler's language server (`tsc --lsp --stdio`, ADR 0008) and reports that it is
-   unavailable until then.
+5. **Expose**: `garmi run typecheck` and the MCP tool `typecheck_gox`. The MCP tool
+   `resolve_types` asks the compiler's language server (`tsc --lsp --stdio`, `tsmap.LSP`) for
+   the hover type at a position in a `script: ts` page (mapped with `ToGenerated`) or a `.ts`
+   file. The MCP server keeps one language server per project and restarts it when the
+   project's tsconfig changes.
 6. **The compiler** is `executors.ToolTsc` (TypeScript `7.1.0-beta`, pinned by commit). The
    first `ssr` or `typecheck` run builds it with `go install` into the user tool cache (about a
    minute). The build needs Go 1.27, which the go command downloads when `GOTOOLCHAIN=auto`, the
