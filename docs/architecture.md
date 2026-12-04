@@ -10,8 +10,8 @@ A Garmi **workspace** is a Go workspace (`go.work`) of **projects**: apps and li
 with a `project.yaml` that declares its tasks. Inside an app, each feature is a **module**
 (`modkit.ModuleDef`) that declares what it imports, provides and exports. `garmi g wire` turns the
 modules into plain constructor calls, so there is no reflection and no runtime container.
-Controllers declare routes with `//go:route` tags on `net/http`. Pages are **`.gox`** files,
-rendered by streaming SSR, with optional TinyGo **WASM islands**. Web apps can also be **MVC**:
+Controllers declare routes with `//go:route` tags on `net/http`. Pages are **`.gox`** files
+(`html/template`, type checked at startup), rendered by streaming SSR, with optional TinyGo **WASM islands**. Web apps can also be **MVC**:
 controllers render typed `.gox` **views** (`garmi g resource` generates a whole wired feature). Persistence uses **sqlc** by
 default, and an explicit **Unit of Work** session is passed to repositories. The **`garmi` CLI**
 builds a project graph, runs tasks in dependency order through a content-addressed cache, works
@@ -26,7 +26,7 @@ in sync with the workspace.
 | [2](../project.md#2-architecture-overview) | Architecture overview | need the big picture and the repository layout |
 | [3](../project.md#3-the-moduledef-system) | The ModuleDef system | write or change a feature module |
 | [4](../project.md#4-dependency-injection-strategy) | Dependency injection | wonder where a dependency comes from |
-| [5](../project.md#5-the-gox-format-and-engine-choices) | `.gox` format and engines | write pages or choose an engine |
+| [5](../project.md#5-the-gox-format) | `.gox` format | write pages and layouts |
 | [6](../project.md#6-ssr-islands-and-wasm-pipeline) | SSR, islands, WASM and MVC views (§6.1) | add interactivity, or controllers that render views |
 | [7](../project.md#7-typescript-71-on-the-native-compiler) | TypeScript 7.1 on the native compiler | use `script: ts` pages |
 | [8](../project.md#8-persistence-architecture) | Persistence | add repositories and transactions |

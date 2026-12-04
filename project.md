@@ -51,7 +51,7 @@ compiled Go, all explicit."*
 │  feature modules: domain types + ports │ adapters (sqlc/ent/gorm, http)  │
 │  pages/*.gox · islands/*.go (TinyGo → WASM)                              │
 ├──────────────────────────────────────────────────────────────────────────┤
-│  Go toolchain · TinyGo · gqlgen · Scriggo · quicktemplate · templ · tsc  │
+│  Go toolchain · TinyGo · gqlgen · goja · tsc                            │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -61,12 +61,13 @@ import each other's implementation files; they depend on exported ports.
 **Dependencies: the standard library first**
 ([ADR 0009](docs/adr/0009-standard-library-first.md)). Garmi uses the Go standard library
 wherever it has an equivalent, and a small Garmi package built on it where it does not. A
-third-party module or tool stays only when neither would do. [`docs/dependencies.md`](docs/dependencies.md)
-lists every remaining one, with the reason, where it is used, and its status in the ADR 0009
-steps. Adding one needs an issue, and an ADR if it changes the architecture; it is added to that
-file in the same change. Tools (the TypeScript 7.1 compiler of ADR 0008, gqlgen, goimports, and
-until their removal qtc and templ) are pinned in `internal/executors/tools.go`, installed on
-first use with `go install`, and never imported; Garmi never runs a `tsc` from `PATH`. Tests use
+third-party module or tool stays only when neither would do.
+[`docs/dependencies.md`](docs/dependencies.md) lists every remaining one, with the reason and
+where it is used, and what ADR 0009 replaced. Adding one needs an issue, and an ADR if it
+changes the architecture; it is added to that file in the same change. Garmi imports two
+modules, goja and the MCP Go SDK. Tools (the TypeScript 7.1 compiler of ADR 0008, gqlgen and
+goimports) are pinned in `internal/executors/tools.go`, installed on first use with
+`go install`, and never imported; Garmi never runs a `tsc` from `PATH`. Tests use
 `internal/testkit` (production code in `pkg/` never imports `internal/`; tests may import
 `internal/testkit`).
 
@@ -231,51 +232,57 @@ The api and web app templates read the composition root's own settings (`ADDR`,
 
 ---
 
-## 5. The `.gox` format and engine choices
+## 5. The `.gox` format
 
-A `.gox` file is YAML frontmatter followed by an HTML body interleaved with template blocks.
+A `.gox` file is YAML frontmatter followed by an HTML body. In a `script: go` page (the
+default) the body is a Go [`html/template`](https://pkg.go.dev/html/template) template
+([ADR 0009](docs/adr/0009-standard-library-first.md)).
 
 ```gox
 ---
 script: go          # go (default) | ts (opt-in, slower; implied by a <script lang="ts"> block)
-engine: scriggo     # scriggo (default) | quicktemplate | templ
 ssr: true           # render on the server (default true)
 wasm: counter       # optional island name (identifier)
 layout: main        # layout name, or none (default: the folder's layout, then main)
 platforms: [web]    # web (default) | ios | android  — mobile apps load only pages listing their platform
 ---
-<h1>{{ title }}</h1>
-{% for _, u := range users %}
-  <li>{{ u.Name }}</li>
-{% end %}
+<h1>{{ .title }}</h1>
+{{ range .users }}
+  <li>{{ .Name }}{{ if .Admin }} (admin){{ end }}</li>
+{{ else }}
+  <p>No users.</p>
+{{ end }}
 ```
 
-Segments: `{% … %}` is a **statement**, `{{ … }}` is an **expression**, `{# … #}` is a
-**comment**, everything else is **text**. The parser records line/column for every segment so
-diagnostics map back to the `.gox` source. Missing frontmatter fields take their defaults; unknown
-keys are errors. Generators write only keys that differ from the defaults, so most pages have no
-frontmatter at all (ADR 0007).
+- Variables are read with a dot (`{{ .title }}`); functions take their arguments without
+  parentheses (`{{ upper .title }}`, `{{ if eq .form.ID 0 }}`,
+  `{{ with index .form.Errors "name" }}{{ . }}{{ end }}`). Blocks are `if`/`else if`/`else`,
+  `range`, `with` and `end`; comments are `{{/* … */}}`; `{{ define }}`, `{{ template }}` and
+  `{{ block }}` make reusable pieces.
+- Output is escaped by context: text, attributes, URLs (`javascript:` becomes `#ZgotmplZ`),
+  JavaScript and CSS.
+- Names come from the app's `Globals` (`site.go`), and for views from their `ViewSet` (§6.1). A
+  nil pointer `(*T)(nil)` declares a variable of type T, a function value a function, any other
+  value a constant, and a nil pointer to a function type a function supplied per render
+  (`island`). `pkg/gox` type checks every page against these declarations when the app starts
+  (`pkg/gox/check.go`): an unknown variable, field, method, map element type or template name
+  stops startup with the `.gox` line and column. `garmi run ssr` and `garmi run typecheck` parse
+  the templates, which needs no declarations.
+- The scanner records the line and column of every segment, so diagnostics map back to the
+  `.gox` source. Scriggo syntax from before ADR 0009 (`{% %}`, `{# #}`, `f(x)`, `m["k"]`) and
+  the removed `engine` key are errors that name the replacement.
+
+Missing frontmatter fields take their defaults; unknown keys are errors. Generators write only
+keys that differ from the defaults, so most pages have no frontmatter at all (ADR 0007).
 
 **Layouts** are `.gox` files too. A page with `layout: main` renders inside `layouts/main.gox`,
-which places the page with `{{ Content() }}`. A page with no `layout` key uses the layout that
-matches its folder, walking up (`pages/admin/reports/q1.gox` tries `layouts/admin/reports.gox`,
-then `layouts/admin.gox`), then `layouts/main.gox` if it exists; views under `views/` resolve the
-same way. `layout: none` opts out. Layouts themselves, and `quicktemplate`/`templ` pages (whose
-layouts the `ssr-build` executor composes), get no default. A `<script lang="ts">` block implies
-`script: ts`; it conflicts with an explicit `script: go`.
-
-| Engine | Mode | When to use |
-|---|---|---|
-| **Scriggo** (default) | Go-as-scripting-language; compiled at startup; contextual autoescaping | Default for all pages |
-| **quicktemplate** | Compile-time code generation (`qtc`); reported >20× faster than `html/template` | Hot pages where render cost dominates |
-| **templ** | Compile-time code generation (`templ generate`); type-safe components | Component libraries that want static types |
-
-quicktemplate and templ are **code generators**: `pkg/gox` transpiles the `.gox` body to
-`.qtpl` / `.templ` source, and the `ssr-build` executor runs the generator. At runtime they
-return `ErrRequiresCodegen` rather than pretending to render. A page `user-list.gox` becomes
-`UserList(p UserListProps)`; the `UserListProps` struct is written by hand in the same package
-and expressions refer to it (`{{ p.Title }}`). Scriggo-only constructs (`extends`, `macro`,
-`import`, `show`, `raw`, `using`, `for … in …`) are rejected with their position.
+which places the page with `{{ Content }}`. The page and its layout are parsed into one template
+set, so a page can override a `{{ block "title" . }}…{{ end }}` the layout declares. A page with
+no `layout` key uses the layout that matches its folder, walking up
+(`pages/admin/reports/q1.gox` tries `layouts/admin/reports.gox`, then `layouts/admin.gox`), then
+`layouts/main.gox` if it exists; views under `views/` resolve the same way. `layout: none` opts
+out, and layouts themselves get no default. A `<script lang="ts">` block implies `script: ts`;
+it conflicts with an explicit `script: go`.
 
 **TypeScript mode** (`script: ts`) is opt-in only. Server-side TS runs on goja, is type-checked
 by the native TypeScript 7.1 compiler (§7), is documented as **slower**, and is **excluded from
@@ -297,7 +304,7 @@ export default function render(p: Props): SafeHTML {           // a layout: (p, 
   in text and quoted attributes. Nested `html` results and arrays of them are inserted as is;
   only `html` and `raw()` create such values, so data cannot impersonate them. `url()` passes
   `http`, `https`, `mailto` and relative URLs and turns anything else into `#`. Escaping is not
-  contextual like Scriggo's: never interpolate into unquoted attributes, `<script>` or `<style>`.
+  contextual like `html/template`'s: never interpolate into unquoted attributes, `<script>` or `<style>`.
 - Imports: `"garmi"` and relative paths only (no npm packages, no `node_modules`).
 - Template variables reach the module as JSON (`encoding/json`), so `json` tags apply; function
   values such as `island` are left out, and declared variables that are missing get their zero
@@ -308,7 +315,7 @@ export default function render(p: Props): SafeHTML {           // a layout: (p, 
   `dist/ssr/ts/manifest.json`, which holds the SHA-256 of each source. `mvc.Load` refuses a
   missing or stale entry (`ErrTSNotCompiled`, listed in `Views.Warnings`), and `garmi run
   serve` recompiles on change. Like `script: ts`, they render on goja and are slower than
-  Scriggo.
+  `script: go` pages.
 
 ---
 
@@ -317,7 +324,7 @@ export default function render(p: Props): SafeHTML {           // a layout: (p, 
 ```
 request → router → controller → view model ─┐
                                             ▼
-            .gox (Scriggo, precompiled) → HTML stream (Transfer-Encoding: chunked)
+            .gox (html/template, checked at startup) → HTML stream (Transfer-Encoding: chunked)
                                             │
                          <garmi-island name="counter" data-state="…">
                                             ▼
@@ -326,7 +333,8 @@ request → router → controller → view model ─┐
             island reads window.__INITIAL_STATE__[id] and hydrates selectively
 ```
 
-- **SSR** with Scriggo; templates are compiled once at startup; responses stream in chunks.
+- **SSR** with `html/template`; templates are compiled and type checked once at startup;
+  responses stream in chunks.
 - **Islands** are Go packages compiled with **TinyGo** (smaller and faster to load than
   standard Go+WASI; see the risk register for benchmark provenance).
 - **Per-route code splitting**: a page ships only the islands its frontmatter names.
@@ -338,11 +346,11 @@ request → router → controller → view model ─┐
   next to it. Without TinyGo it fails with `ErrTinyGoNotAvailable`; nothing falls back to
   standard Go WASM.
 - `pkg/mvc` serves `mvc.Options.Islands` (the web template passes `dist/wasm`) at
-  `/_garmi/islands/` and gives every Scriggo page the template function
-  `{{ island("counter", state) }}`. It writes `<garmi-island name="counter" id="counter-1">`,
+  `/_garmi/islands/` and gives every `.gox` page the template function
+  `{{ island "counter" .state }}`. It writes `<garmi-island name="counter" id="counter-1">`,
   stores `state` as JSON in `window.__INITIAL_STATE__["counter-1"]`, and loads the glue and
   `counter.wasm` once per response. Using an island other than the one named by the page's
-  `wasm` frontmatter is a render error, which enforces per-route splitting.
+  `wasm` frontmatter, or a state that is not JSON, is a render error, which enforces per-route splitting.
 - `garmi g wasm-component <name> -p <app>` scaffolds `islands/<name>/main.go` (`js && wasm`
   build tag, `syscall/js`, a `State` struct that must match the server's value) and adds the
   `wasm` task to `project.yaml`.
@@ -359,7 +367,7 @@ kinds of templates:
   successful POST. Views use the same layouts; `Options.ViewData` (the app's `site.Data`)
   supplies base variables such as `title`, which the controller's `vars` override.
 
-Scriggo type-checks templates when they are compiled, so each feature declares its views'
+Templates are type checked when they are compiled (§5), so each feature declares its views'
 variables and their Go types in a `var Views = mvc.ViewSet{Dir: "products", Vars:
 {"product": (*Product)(nil), ...}}`. A view compiles with the app's `Globals` plus its set's
 `Vars`; using an undeclared variable fails at startup, not at request time. `garmi g wire`
@@ -371,7 +379,7 @@ A view may also be a `.ts` template (§5), `views/products/show.ts`, rendered by
 `views.Render(…, "products/show", …)`. Its data still comes from the ViewSet's Go types, as
 JSON, and `garmi g wire` turns those types into `views/products/props.gen.ts` (§4), so
 `import type { ShowProps } from "./props.gen"` makes the compiler check the view against Go.
-Variables a controller does not pass get their zero value, as in Scriggo.
+Variables a controller does not pass get their zero value, as in `.gox` views.
 
 Web apps wrap their router in Go's `http.CrossOriginProtection`, which rejects cross-origin
 POST, PUT and DELETE requests (CSRF) using `Sec-Fetch-Site` and `Origin`. Forms use GET and
@@ -413,7 +421,7 @@ on Go: the compiler is the Go port of TypeScript (ADR 0008), and Node.js is not 
 4. **Run**: `garmi run ssr` compiles the pages with emit and writes `dist/ssr/ts/<page>.js`,
    whose first line is `// garmi:gox-sha256=<source hash>`. At request time `pkg/gox`'s goja
    engine runs it from a pool of VMs; output is HTML-escaped unless wrapped in `raw()`, and a
-   Scriggo layout (`Scriggo.CompileLayout`) can wrap the result. A missing or stale file yields
+   `.gox` layout (`HTML.CompileLayout`) can wrap the result. A missing or stale file yields
    `ErrTSNotCompiled`: `mvc.Load` lists the page in `Views.Warnings` and the page returns 500,
    so nothing silently serves outdated code.
 5. **Expose**: `garmi run typecheck` and the MCP tool `typecheck_gox`. The MCP tool
@@ -429,7 +437,7 @@ on Go: the compiler is the Go port of TypeScript (ADR 0008), and Node.js is not 
    message (option `requireTS: true` makes it fail), `--no-typecheck` skips TypeScript
    explicitly, and `ssr` keeps previously compiled JavaScript.
 
-`garmi run typecheck` covers Go (`go vet`), `.gox` parsing and Scriggo syntax, `.gox` TS pages
+`garmi run typecheck` covers Go (`go vet`), `.gox` parsing as `html/template`, `.gox` TS pages
 and standalone `.ts` files as one cacheable task. The compiler version is part of the cache keys
 of `typecheck` and `ssr`. `garmi doctor` reports the cached compiler and its version.
 
@@ -660,10 +668,10 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 |---|---|---|
 | `go-build` | `go build -trimpath -buildvcs=false [-tags] [-ldflags] [-buildmode] -o dist/<p>` (no VCS stamp: the git revision is not a cache input; stamp versions with `-ldflags -X`) | go |
 | `go-test` | `go test -json`, per-package summary, failing output; `--watch` | go |
-| `ssr-build` | Parses/checks every `.gox`, writes `dist/ssr/manifest.json`, runs codegen for quicktemplate/templ pages | qtc, templ |
+| `ssr-build` | Parses every `.gox` page with its layout as `html/template`, writes `dist/ssr/manifest.json` | none |
 | `ssr-build` (TS) | Also compiles `script: ts` pages into `dist/ssr/ts` with the native TypeScript 7.1 compiler | go (builds the pinned `tsc`) |
 | `graphql-gen` | `gqlgen generate` (requires `gqlgen.yml`), then `graph/client/types.ts` from the schema | gqlgen |
-| `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go (pinned `tsc`, optional) |
+| `typecheck` | `go vet`, `.gox` parse as `html/template`, TS pages and `.ts` files via `pkg/tsmap` | go (pinned `tsc`, optional) |
 | `wasm-build` | `tinygo build -target wasm` per island → `dist/wasm`, plus `wasm_exec.js` | TinyGo |
 | `dev-serve` | `go build` + restart on `.go`/`.sql` changes, reverse proxy with SSE HMR, `.gox`/CSS/island watchers (long-running, never cached) | go, TinyGo (optional) |
 | `mobile-build` | Checks every prerequisite first, then `gomobile bind` → `dist/mobile/{android/garmi.aar,ios/Garmi.xcframework}` and Gradle `assembleDebug` / XcodeGen + `xcodebuild` (simulator); `mode: bind` stops after bind, `mode: native` needs `goxui` (never cached) | gomobile, Android SDK + NDK r26+, JDK 11+, Gradle, Xcode 15+, XcodeGen |
@@ -684,7 +692,7 @@ restarts; `css` is sent after stylesheet changes. When the app is down the proxy
 `project:task │` prefix (sub-processes `:app`, `:watch`, `:ssr`, `:wasm`). Ctrl-C/SIGTERM
 interrupts the whole process group.
 
-For tools that can be pinned (gqlgen, qtc, templ), Garmi uses the binary on `PATH` if there is
+For tools that can be pinned (gqlgen, goimports), Garmi uses the binary on `PATH` if there is
 one, and otherwise runs `go run <pkg>@<pinned version>`. If neither works, the error names the
 tool and the fix.
 
@@ -799,11 +807,11 @@ not converted. The output always compiles and wires (`garmi g wire`).
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
 | R1 | TypeScript 7.1 is pinned to a beta commit (`7.1.0-beta`, a pseudo-version: the tag is not a Go module version), and building it needs Go 1.27 while Garmi's floor is 1.26 | Med | Med | One line (`ToolTsc.Version`) moves the pin, reviewed like a dependency upgrade; `GOTOOLCHAIN=auto` fetches Go 1.27; `ErrTscNotAvailable` and `--no-typecheck` when it cannot; TS mode opt-in (ADR 0008) |
-| R2 | Cited benchmarks (sqlc vs GORM ns/op, quicktemplate >20×, TinyGo 1.9×/5×) don't reproduce on our workloads | Med | Low | Treat as guidance; add `tests/bench` before making performance claims in user docs |
+| R2 | Cited benchmarks (sqlc vs GORM ns/op, TinyGo 1.9×/5×) don't reproduce on our workloads | Med | Low | Treat as guidance; add `tests/bench` before making performance claims in user docs |
 | R3 | gqlgen versioning: the importable module is `github.com/99designs/gqlgen` (v0.17.x line, no `/v2` path) | High | Low | Pin the latest tagged release in Phase 2 |
-| R4 | Scriggo is a smaller project than `html/template` | Low | High | `gox.Engine` interface keeps engines swappable; golden tests pin behaviour |
+| R4 | The `.gox` type checker (`pkg/gox/check.go`) re-implements part of `text/template`'s semantics and can drift from it; `html/template` renders more slowly than code-generated templates | Low | Med | Table tests for every construct; an execution error still names the template position; golden tests pin output; a hot page can render from a Go handler |
 | R5 | TinyGo lags Go releases and lacks parts of the stdlib | Med | Med | Islands restricted to a documented subset; `garmi doctor` checks the version pairing |
-| R6 | Garmi-owned replacements for removed dependencies (`internal/testkit`, and after ADR 0009 steps 3–6 the command layer, `pkg/yaml`, the restart loop and the template checker) are code to maintain | Med | Low | Each covers only what Garmi uses, with table tests; `docs/dependencies.md` tracks what remains third-party |
+| R6 | Garmi-owned replacements for removed dependencies (`internal/testkit`, the command layer, `pkg/yaml`, the restart loop and the template checker) are code to maintain | Med | Low | Each covers only what Garmi uses, with table tests; `docs/dependencies.md` tracks what remains third-party |
 | R7 | AI tool paths change upstream | Med | Med | Adapters isolated per target; `garmi ai doctor` validates layout |
 | R8 | Mobile WebView toolchains are heavy and platform-specific; the Swift/Kotlin shells and Gradle/XcodeGen builds were not run in CI (developed on Linux without Xcode or an Android SDK) | High | Med | Go side verified (`GOOS=android go vet`, unit tests, desktop preview); `mobile-build` fails fast with actionable errors; validate shells on macOS + Android SDK before release |
 | R10 | gomobile's generated Swift/ObjC names (`MobileStart`, `MobileHostProtocol`) and Java names (`mobile.Mobile`, `mobile.Host`) follow gomobile's documented prefixing but were not compiled here | Med | Med | Names live only in the two shell templates; fix there once verified |
@@ -831,7 +839,7 @@ not converted. The output always compiles and wires (`garmi g wire`).
 |---|---|
 | Explicit `ModuleDef` with `Exports` | NestJS modules make encapsulation legible; Garmi keeps the shape and drops the decorators. Since ADR 0007 the shape is inferred into checked-in `module_gen.go` from conventions, so it stays explicit without being hand-written |
 | Constructor injection, no reflection resolver | Spring/Nest runtime containers defer wiring errors to boot; Google Wire showed compile-time wiring works in Go |
-| Standard library first (ADR 0009) | Every dependency is code to update and pass on to users; fx, gomock and testify each covered needs the standard library meets in a few hundred lines |
+| Standard library first (ADR 0009) | Every dependency is code to update and pass on to users; fx, gomock, testify, cobra, yaml.v3, Air and Scriggo each covered needs the standard library meets with a small Garmi package |
 | `//go:route` tags + generated `RegisterRoutes` | .NET attribute routing is ergonomic; generating the registration avoids reflection on the request path, like minimal APIs |
 | Explicit Unit of Work | Spring `@Transactional` proxies break on self-invocation and hide scope; explicit sessions make it visible |
 | sqlc default | Compile-time SQL checking without reflection; ORMs remain opt-in for prototyping or graph-heavy domains |

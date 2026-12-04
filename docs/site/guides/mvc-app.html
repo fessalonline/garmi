@@ -149,7 +149,7 @@ the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
   <tbody>
     <tr><td><code>pages/</code></td><td>File path: <code>pages/about.gox</code> → <code>/about</code>, <code>pages/team/index.gox</code> → <code>/team</code></td><td>Mostly static pages that need only global data</td></tr>
     <tr><td><code>views/</code></td><td>A controller calls <code>views.Render(…, "products/index", …)</code></td><td>Pages driven by your data and forms</td></tr>
-    <tr><td><code>layouts/</code></td><td>—</td><td>The HTML shell. <code>{{ Content() }}</code> marks where the page or view goes</td></tr>
+    <tr><td><code>layouts/</code></td><td>—</td><td>The HTML shell. <code>{{ Content }}</code> marks where the page or view goes</td></tr>
   </tbody>
 </table></div>
 <div class="code"><div class="code-label">apps/web/layouts/main.gox</div>
@@ -157,15 +157,16 @@ the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 &lt;html lang="en"&gt;
 &lt;head&gt;
   &lt;meta charset="utf-8"&gt;
-  &lt;title&gt;{{ title }}&lt;/title&gt;
+  &lt;title&gt;{{ .title }}&lt;/title&gt;
 &lt;/head&gt;
 &lt;body&gt;
-&lt;main&gt;{{ Content() }}&lt;/main&gt;
+&lt;main&gt;{{ Content }}&lt;/main&gt;
 &lt;/body&gt;
 &lt;/html&gt;</code></pre></div>
-<p>Templates use <code>{{ expression }}</code> for output, HTML-escaped, and
-<code>{% statement %}</code> for <code>if</code>, <code>for</code> and other Go-like statements.
-The variables every template may use are declared in <code>site.go</code>:</p>
+<p>Templates use Go's <code>html/template</code> syntax: <code>{{ .title }}</code> writes a
+variable, escaped for where it appears, and <code>{{ if }}</code>, <code>{{ range }}</code> and
+<code>{{ end }}</code> control the output. The variables every template may use are declared in
+<code>site.go</code>:</p>
 <div class="code"><div class="code-label">apps/web/site.go (excerpt)</div>
 <pre><code><span class="c">// Globals declares the variables every page may use; values come from Data.</span>
 var Globals = map[string]any{
@@ -343,33 +344,34 @@ var Views = mvc.ViewSet{
 <div class="code"><div class="code-label">apps/web/views/products/index.gox</div>
 <pre><code>&lt;h1&gt;Products&lt;/h1&gt;
 &lt;p&gt;&lt;a href="/products/new"&gt;New product&lt;/a&gt;&lt;/p&gt;
-{% if len(products) == 0 %}
+{{ if not .products }}
 &lt;p&gt;No products yet.&lt;/p&gt;
-{% else %}
+{{ else }}
 &lt;ul&gt;
-{% for _, row := range products %}
-  &lt;li&gt;&lt;a href="/products/{{ row.ID }}"&gt;{{ row.Name }}&lt;/a&gt;&lt;/li&gt;
-{% end %}
+{{ range .products }}
+  &lt;li&gt;&lt;a href="/products/{{ .ID }}"&gt;{{ .Name }}&lt;/a&gt;&lt;/li&gt;
+{{ end }}
 &lt;/ul&gt;
-{% end %}</code></pre></div>
+{{ end }}</code></pre></div>
 <div class="code"><div class="code-label">apps/web/views/products/form.gox</div>
-<pre><code>{% if form.ID == 0 %}
+<pre><code>{{ if eq .form.ID 0 }}
 &lt;h1&gt;New product&lt;/h1&gt;
 &lt;form method="post" action="/products"&gt;
-{% else %}
+{{ else }}
 &lt;h1&gt;Edit product&lt;/h1&gt;
-&lt;form method="post" action="/products/{{ form.ID }}"&gt;
-{% end %}
-  &lt;label&gt;Name &lt;input name="name" value="{{ form.Name }}" required&gt;&lt;/label&gt;
-  {% if msg := form.Errors["name"]; msg != "" %}&lt;p role="alert"&gt;{{ msg }}&lt;/p&gt;{% end %}
+&lt;form method="post" action="/products/{{ .form.ID }}"&gt;
+{{ end }}
+  &lt;label&gt;Name &lt;input name="name" value="{{ .form.Name }}" required&gt;&lt;/label&gt;
+  {{ with index .form.Errors "name" }}&lt;p role="alert"&gt;{{ . }}&lt;/p&gt;{{ end }}
   &lt;button type="submit"&gt;Save&lt;/button&gt;
 &lt;/form&gt;
 &lt;p&gt;&lt;a href="/products"&gt;Cancel&lt;/a&gt;&lt;/p&gt;</code></pre></div>
-<p>The <a href="templates.html">templates guide</a> covers the whole syntax. Views use <code>layouts/main.gox</code> without any frontmatter. Because the variables are typed,
-a mistake such as <code>{{ product.Title }}</code> stops the app at startup with an exact
+<p>Inside <code>{{ range }}</code> and <code>{{ with }}</code>, the dot is the current item.
+The <a href="templates.html">templates guide</a> covers the whole syntax. Views use <code>layouts/main.gox</code> without any frontmatter. Because the variables are typed,
+a mistake such as <code>{{ .product.Title }}</code> stops the app at startup with an exact
 location, instead of rendering an empty string in production:</p>
 <div class="code"><div class="code-label out">Output</div>
-<pre class="out">web: views/products/show.gox:1:15: product.Title undefined (type products.Product has no field or method Title)</pre></div>
+<pre class="out">web: views/products/show.gox:1:16: .product.Title undefined: .product (type products.Product) has no field, method or key Title</pre></div>
 </section>
 
 <section id="ts-views">
@@ -617,7 +619,7 @@ and Go edits trigger a rebuild and restart.</p>
 <div class="code"><div class="code-label">apps/web/layouts/main.gox</div>
 <pre><code>&lt;body&gt;
 <span class="k">&lt;nav&gt;&lt;a href="/"&gt;Home&lt;/a&gt; · &lt;a href="/products"&gt;Products&lt;/a&gt;&lt;/nav&gt;</span>
-&lt;main&gt;{{ Content() }}&lt;/main&gt;
+&lt;main&gt;{{ Content }}&lt;/main&gt;
 &lt;/body&gt;</code></pre></div>
 <p>Save, and the open browser tab reloads with the new navigation.</p>
 

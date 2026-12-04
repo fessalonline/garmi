@@ -180,14 +180,14 @@ checkout is added to <code>go.work</code> and the <code>go get</code> lines are 
     <tr><td>Default port</td><td colspan="2"><code>ADDR</code>, default <code>:8080</code>. You move the api to 8081 in <a href="#database">step 8</a></td></tr>
   </tbody>
 </table></div>
-<p>A page is a <code>.gox</code> file: HTML with Go expressions. It needs no frontmatter: it uses
+<p>A page is a <code>.gox</code> file: HTML in Go's <code>html/template</code> syntax. It needs no frontmatter: it uses
 <code>layouts/main.gox</code> by default.</p>
 <div class="code"><div class="code-label">apps/web/pages/index.gox</div>
-<pre><code>&lt;h1&gt;{{ title }}&lt;/h1&gt;
-&lt;p&gt;Served by Garmi from &lt;code&gt;pages/index.gox&lt;/code&gt; at {{ path }}.&lt;/p&gt;</code></pre></div>
+<pre><code>&lt;h1&gt;{{ .title }}&lt;/h1&gt;
+&lt;p&gt;Served by Garmi from &lt;code&gt;pages/index.gox&lt;/code&gt; at {{ .path }}.&lt;/p&gt;</code></pre></div>
 <p><code>title</code> and <code>path</code> are declared in <code>site.go</code> (<code>Globals</code>, with their
 types) and filled per request by <code>Data</code>. Templates are type-checked against these
-declarations.</p>
+declarations when the app starts.</p>
 </section>
 
 <section id="resource">
@@ -510,7 +510,7 @@ and plain <code>curl</code> requests without those headers, are allowed.</p></di
 <div class="code"><div class="code-label">shell · in shop/</div>
 <pre><code>garmi g page about -p web</code></pre></div>
 <div class="code"><div class="code-label">apps/web/pages/about.gox</div>
-<pre><code>&lt;h1&gt;{{ title }}&lt;/h1&gt;
+<pre><code>&lt;h1&gt;{{ .title }}&lt;/h1&gt;
 &lt;p&gt;This is &lt;code&gt;pages/about.gox&lt;/code&gt;, served at /about.&lt;/p&gt;</code></pre></div>
 <p>Open <a href="http://localhost:8080/about">http://localhost:8080/about</a>; no restart is needed.
 Pages are routed by file path: <code>pages/team/index.gox</code> serves <code>/team</code>. Edit the

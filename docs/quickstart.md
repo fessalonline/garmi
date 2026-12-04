@@ -62,14 +62,14 @@ garmi g page about -p web
 ```
 
 Then open <http://localhost:8080/about>. Pages are `.gox` files: YAML frontmatter followed by
-HTML with Go expressions:
+an HTML body in Go's `html/template` syntax:
 
 ```html
 ---
 layout: main
 ---
-<h1>{{ title }}</h1>
-<p>Served by Garmi from <code>pages/index.gox</code> at {{ path }}.</p>
+<h1>{{ .title }}</h1>
+<p>Served by Garmi from <code>pages/index.gox</code> at {{ .path }}.</p>
 ```
 
 Stop the server with Ctrl+C.

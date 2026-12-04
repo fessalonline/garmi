@@ -59,8 +59,9 @@ Edit `apps/web/pages/index.gox` and the browser reloads. Run `garmi run build` a
 - **Module system**: `modkit.ModuleDef` with imports, providers, controllers and exports,
   inferred from the package by `garmi g wire` (or written by hand). The
   `garmi lint boundaries` command enforces them.
-- **`.gox` templates**: Go expressions in HTML, layouts, and a choice of engine (scriggo,
-  quicktemplate, templ).
+- **`.gox` templates**: Go's `html/template` with frontmatter and layouts, type checked
+  against your Go types when the app starts, so a misspelled field stops startup with its
+  line and column.
 - **SSR, islands and WASM**: streaming server rendering, with interactive islands compiled by
   TinyGo.
 - **Persistence**: sqlc by default (Ent and GORM are opt-in), with an explicit Unit of Work.
@@ -107,9 +108,9 @@ A page (`apps/web/pages/index.gox`), shared with the mobile apps:
 layout: main
 platforms: [web, ios, android]
 ---
-<h1>{{ title }}</h1>
-<p>{{ tagline }}</p>
-<p>Served by Garmi from <code>pages/index.gox</code> at {{ path }}.</p>
+<h1>{{ .title }}</h1>
+<p>{{ .tagline }}</p>
+<p>Served by Garmi from <code>pages/index.gox</code> at {{ .path }}.</p>
 ```
 
 The full example workspace is in [`examples/hello`](examples/hello).
@@ -329,8 +330,8 @@ transitive dependent.
 
 ### `garmi doctor`
 
-`garmi doctor` checks the Go, TinyGo, gqlgen, TypeScript 7.1 compiler, codegen and AI tool installations. It
-has no flags.
+`garmi doctor` checks the Go, git, TinyGo, gqlgen, TypeScript 7.1 compiler, sqlc and AI tool
+installations. It has no flags.
 
 ### `garmi ai`
 
@@ -387,7 +388,7 @@ garmi mobile run --platform ios shop
   [Build an MVC app](docs/site/guides/mvc-app.html), [API + web app](docs/site/guides/api-and-web.html)
 - [Architecture](docs/architecture.md), which summarises the handbook in [`project.md`](project.md)
 - [Dependencies](docs/dependencies.md): the standard-library-first rule, every remaining
-  third-party module and tool, and the remaining steps of ADR 0009
+  third-party module and tool, and what ADR 0009 replaced
 - [AI integration](docs/ai-integration.md)
 - [Architecture Decision Records](docs/adr/)
 - [Launch checklist](docs/launch-checklist.md)
