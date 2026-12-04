@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/fessalonline/garmi/internal/modinfer"
+	"github.com/fessalonline/garmi/internal/propsgen"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
@@ -312,4 +313,40 @@ func TestInferenceErrorFailsLint(t *testing.T) {
 	require.NoError(t, err)
 	_, err = Lint(ws)
 	assert.ErrorContains(t, err, "NewID (id.go:3) returns string")
+}
+
+func TestStalePropsTypes(t *testing.T) {
+	site := "package api\n\nvar Globals = map[string]any{\"title\": (*string)(nil)}\n"
+	want := propsgen.Header + "// Types of the template variables of the pages and layouts (Globals in the app's root package), as encoding/json sends them.\n\nexport interface PageProps {\n  title: string;\n}\n"
+	tests := []struct {
+		name  string
+		files map[string]string
+		msg   string
+	}{
+		{"missing", map[string]string{"apps/api/pages/index.ts": "x"}, "apps/api/pages/props.gen.ts is missing"},
+		{"out of date", map[string]string{"apps/api/pages/index.ts": "x", "apps/api/pages/props.gen.ts": "old"}, "apps/api/pages/props.gen.ts is out of date"},
+		{"no longer needed", map[string]string{"apps/api/pages/props.gen.ts": want}, "apps/api/pages/props.gen.ts is no longer needed"},
+		{"current", map[string]string{"apps/api/pages/index.ts": "x", "apps/api/pages/props.gen.ts": want}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			files := base()
+			files["apps/api/site.go"] = site
+			for k, v := range tc.files {
+				files[k] = v
+			}
+			rep := lint(t, files)
+			var msgs []string
+			for _, v := range rep.Violations {
+				if v.Rule == RuleGenerated {
+					msgs = append(msgs, v.Message)
+				}
+			}
+			if tc.msg == "" {
+				assert.Empty(t, msgs)
+				return
+			}
+			assert.Equal(t, []string{tc.msg}, msgs)
+		})
+	}
 }

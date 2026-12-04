@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -178,7 +179,7 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 			return nil, fmt.Errorf("mvc: %s and %s both map to route %s", prev, rel, route)
 		}
 		seen[route] = rel
-		t, err := l.compile(d, engine)
+		t, err := l.compile(d, engine, opts.Globals)
 		if err != nil {
 			return nil, err
 		}
@@ -207,8 +208,32 @@ func (l *loader) hasLayout(name string) bool { _, ok := l.layouts[name]; return 
 
 // compile compiles a page or view with its layout. engine compiles .gox
 // documents and .gox layouts; .ts templates and .ts layouts run on goja
-// and are composed with gox.WithLayout.
-func (l *loader) compile(d *gox.Document, engine *gox.Scriggo) (gox.Template, error) {
+// and are composed with gox.WithLayout. decls are the variables the
+// template declares: when TypeScript renders, missing ones get their zero
+// value, as Scriggo gives them.
+func (l *loader) compile(d *gox.Document, engine *gox.Scriggo, decls map[string]any) (gox.Template, error) {
+	t, ts, err := l.compileLayout(d, engine)
+	if err != nil || !ts {
+		return t, err
+	}
+	return withDefaults{t: t, decls: decls}, nil
+}
+
+// compileLayout compiles d with its layout; ts reports whether TypeScript
+// renders any part of it.
+func (l *loader) compileLayout(d *gox.Document, engine *gox.Scriggo) (_ gox.Template, ts bool, _ error) {
+	t, err := l.compileParts(d, engine)
+	if err != nil {
+		return nil, false, err
+	}
+	if gox.IsTSTemplate(d.Name) {
+		return t, true, nil
+	}
+	ld := l.layouts[d.Frontmatter.Layout]
+	return t, ld != nil && gox.IsTSTemplate(ld.Name), nil
+}
+
+func (l *loader) compileParts(d *gox.Document, engine *gox.Scriggo) (gox.Template, error) {
 	if err := l.notCompiled[d]; err != nil {
 		return l.warn(err), nil
 	}
@@ -272,6 +297,34 @@ func (l *loader) compile(d *gox.Document, engine *gox.Scriggo) (gox.Template, er
 		l.tsLayouts[name] = lt
 	}
 	return gox.WithLayout(t, lt), nil
+}
+
+// withDefaults fills the variables a template declares but the request
+// does not supply: a declaration (*T)(nil) gives T's zero value, and a
+// constant gives itself. Functions are left to the template engine.
+type withDefaults struct {
+	t     gox.Template
+	decls map[string]any
+}
+
+func (w withDefaults) Render(ctx context.Context, out io.Writer, vars map[string]any) error {
+	all := make(map[string]any, len(w.decls)+len(vars))
+	for k, decl := range w.decls {
+		if decl == nil {
+			continue
+		}
+		rt := reflect.TypeOf(decl)
+		switch {
+		case rt.Kind() == reflect.Pointer && reflect.ValueOf(decl).IsNil():
+			all[k] = reflect.Zero(rt.Elem()).Interface()
+		case rt.Kind() != reflect.Func:
+			all[k] = decl
+		}
+	}
+	for k, val := range vars {
+		all[k] = val
+	}
+	return w.t.Render(ctx, out, all)
 }
 
 // compiledJS reads the JavaScript of a `script: ts` page.
@@ -353,7 +406,14 @@ func (l *loader) loadViews() error {
 			return fmt.Errorf("mvc: view %q is both %s and %s", name, prev, rel)
 		}
 		seen[name] = rel
-		t, err := l.compile(d, engineFor(dir))
+		decls := map[string]any{}
+		for k, val := range v.opts.Globals {
+			decls[k] = val
+		}
+		for k, val := range sets[dir].Vars {
+			decls[k] = val
+		}
+		t, err := l.compile(d, engineFor(dir), decls)
 		if err != nil {
 			return err
 		}

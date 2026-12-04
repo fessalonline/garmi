@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/fessalonline/garmi/internal/modinfer"
+	"github.com/fessalonline/garmi/internal/propsgen"
 	"github.com/fessalonline/garmi/internal/workspace"
 	"github.com/fessalonline/garmi/pkg/routing"
 )
@@ -108,6 +109,9 @@ func genWire(ctx *Context, o Options) (*Plan, error) {
 	}
 	p := &Plan{}
 	if err := inferModules(proj, pkgs, p, o.Explain); err != nil {
+		return nil, err
+	}
+	if err := writeProps(proj, pkgs, p); err != nil {
 		return nil, err
 	}
 	mainPkg := pkgs[proj.GoModule+"/cmd/"+proj.Name]
@@ -268,6 +272,37 @@ func fieldName(pkg, typeName string) string {
 // swaps them into the parsed packages, so that parseFeature reads inferred
 // and hand-written modules alike. Stale generated files of packages that
 // are not inferred are removed.
+// writeProps writes the props.gen.ts types of .ts templates (ADR 0008) and
+// removes those no longer needed.
+func writeProps(proj *workspace.Project, pkgs map[string]*parsedPkg, p *Plan) error {
+	var list []*modinfer.Package
+	for _, ip := range sortedKeys(pkgs) {
+		pk := pkgs[ip]
+		rel := strings.TrimPrefix(strings.TrimPrefix(pk.dir, proj.Rel), "/")
+		if rel == "" {
+			rel = "."
+		}
+		list = append(list, &modinfer.Package{ImportPath: ip, Rel: rel, Name: pk.name, Files: pk.fileByName, Fset: pk.fset})
+	}
+	want, err := propsgen.Generate(proj.Dir, proj.GoModule, list)
+	if err != nil {
+		return fmt.Errorf("g wire: %w", err)
+	}
+	for _, rel := range sortedKeys(want) {
+		p.generated(path.Join(proj.Rel, rel), want[rel])
+	}
+	existing, err := propsgen.Existing(proj.Dir)
+	if err != nil {
+		return err
+	}
+	for _, rel := range existing {
+		if _, ok := want[rel]; !ok {
+			p.remove(path.Join(proj.Rel, rel))
+		}
+	}
+	return nil
+}
+
 func inferModules(proj *workspace.Project, pkgs map[string]*parsedPkg, p *Plan, explain bool) error {
 	var list []*modinfer.Package
 	for _, ip := range sortedKeys(pkgs) {

@@ -27,6 +27,7 @@ func tsApp(t *testing.T, extra fstest.MapFS) (fstest.MapFS, fstest.MapFS) {
 		"pages/wrapped.gox":           {Data: []byte("---\nlayout: plain\n---\n<p>{{ title }}</p>")},
 		"pages/bare.ts":               {Data: []byte("bare source")},
 		"views/products/show.ts":      {Data: []byte("show source")},
+		"views/products/list.ts":      {Data: []byte("list source")},
 		"views/products/props.gen.ts": {Data: []byte("// generated types, not a template")},
 	}
 	for k, v := range extra {
@@ -36,6 +37,7 @@ func tsApp(t *testing.T, extra fstest.MapFS) (fstest.MapFS, fstest.MapFS) {
 		"layouts/plain.js":       `var g = require("garmi"); exports.default = function (p, c) { return g.html` + "`<div title=\"${p.title}\">${c}</div>`" + `; };`,
 		"pages/index.js":         `var g = require("garmi"); exports.default = function (p) { return g.html` + "`<h1>${p.title}</h1>`" + `; };`,
 		"pages/bare.js":          `var g = require("garmi"); exports.page = { layout: "plain" }; exports.default = function () { return g.html` + "`<p>bare</p>`" + `; };`,
+		"views/products/list.js": `var g = require("garmi"); exports.page = { layout: "none" }; exports.default = function (p) { return g.html` + "`${String(p.products)}|${p.product.name === \"\"}|${p.version}|${typeof p.island}`" + `; };`,
 		"views/products/show.js": `var g = require("garmi"); exports.default = function (p) { return g.html` + "`<b>${p.product.name}</b>`" + `; };`,
 	}
 	compiled := fstest.MapFS{}
@@ -60,9 +62,9 @@ type tsProduct struct {
 func TestTSTemplates(t *testing.T) {
 	app, compiled := tsApp(t, nil)
 	v, err := Load(app, Options{
-		Globals:    map[string]any{"title": (*string)(nil)},
+		Globals:    map[string]any{"title": (*string)(nil), "version": "1.0"},
 		CompiledTS: compiled,
-		ViewSets:   []ViewSet{{Dir: "products", Vars: map[string]any{"product": (*tsProduct)(nil)}}},
+		ViewSets:   []ViewSet{{Dir: "products", Vars: map[string]any{"product": (*tsProduct)(nil), "products": (*[]tsProduct)(nil)}}},
 		ViewData: func(*http.Request, *Page) (map[string]any, error) {
 			return map[string]any{"title": "T&C"}, nil
 		},
@@ -90,6 +92,12 @@ func TestTSTemplates(t *testing.T) {
 	require.NoError(t, v.Render(rec, httptest.NewRequest("GET", "/", nil), "products/show", 200, map[string]any{"product": tsProduct{"<Lamp>"}}))
 	assert.Equal(t, `<html><b>&lt;Lamp&gt;</b></html>`, rec.Body.String(), ".ts view with the default .gox layout")
 	assert.NotContains(t, v.Views, "products/props.gen")
+
+	// Declared variables the controller leaves out get their zero value, and
+	// constants their value, as in Scriggo; functions are left out.
+	rec = httptest.NewRecorder()
+	require.NoError(t, v.Render(rec, httptest.NewRequest("GET", "/", nil), "products/list", 200, nil))
+	assert.Equal(t, `null|true|1.0|undefined`, rec.Body.String())
 }
 
 func TestTSTemplateErrors(t *testing.T) {
@@ -127,7 +135,7 @@ func TestTSTemplatesNotCompiled(t *testing.T) {
 	v, err = Load(app, Options{Globals: map[string]any{"title": (*string)(nil)},
 		ViewSets: []ViewSet{{Dir: "products", Vars: map[string]any{"product": (*tsProduct)(nil)}}}})
 	require.NoError(t, err)
-	assert.Len(t, v.Warnings, 4)
+	assert.Len(t, v.Warnings, 5)
 }
 
 func TestRouteForTS(t *testing.T) {

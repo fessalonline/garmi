@@ -15,8 +15,8 @@
 //   - imports:  a feature that uses another feature must list that module in
 //     its ModuleDef.Imports.
 //   - platform: packages under pkg/platform must not import any feature.
-//   - generated: module_gen.go and new_gen.go must match what `garmi g wire`
-//     would write now.
+//   - generated: module_gen.go, new_gen.go and the props.gen.ts types of .ts
+//     templates must match what `garmi g wire` would write now.
 //
 // The composition root (package main) wires providers and may use any symbol
 // of a feature's root package; test files are not checked.
@@ -38,6 +38,7 @@ import (
 	"strings"
 
 	"github.com/fessalonline/garmi/internal/modinfer"
+	"github.com/fessalonline/garmi/internal/propsgen"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
@@ -133,6 +134,11 @@ func Lint(ws *workspace.Workspace) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	staleProps, err := a.props(ws)
+	if err != nil {
+		return nil, err
+	}
+	stale = append(stale, staleProps...)
 	for _, p := range a.sortedPkgs() {
 		if p.feature != nil {
 			a.feats = append(a.feats, p)
@@ -216,6 +222,72 @@ func (a *analyzer) load(p *workspace.Project) error {
 		pk.byName[filepath.Base(fpath)] = f
 		return nil
 	})
+}
+
+// props reports props.gen.ts files (internal/propsgen) that are stale,
+// missing or no longer needed.
+func (a *analyzer) props(ws *workspace.Workspace) ([]Violation, error) {
+	var vs []Violation
+	for _, proj := range ws.Projects {
+		if proj.GoModule == "" {
+			continue
+		}
+		var list []*modinfer.Package
+		for _, p := range a.sortedPkgs() {
+			if p.project == proj {
+				list = append(list, &modinfer.Package{ImportPath: p.importPath, Rel: p.projRel, Name: p.name, Files: p.byName, Fset: a.fset})
+			}
+		}
+		want, err := propsgen.Generate(proj.Dir, proj.GoModule, list)
+		if err != nil {
+			return nil, fmt.Errorf("lint: %w", err)
+		}
+		existing, err := propsgen.Existing(proj.Dir)
+		if err != nil {
+			return nil, err
+		}
+		onDisk := map[string]bool{}
+		for _, rel := range existing {
+			onDisk[rel] = true
+		}
+		hint := fmt.Sprintf("run `garmi g wire -p %s`", proj.Name)
+		for _, rel := range sortedKeys(want, existing) {
+			wrel := path.Join(proj.Rel, rel)
+			pos := token.Position{Filename: wrel, Line: 1, Column: 1}
+			src, wanted := want[rel]
+			switch {
+			case wanted && !onDisk[rel]:
+				vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: wrel + " is missing", Hint: hint})
+			case wanted:
+				disk, err := os.ReadFile(filepath.Join(proj.Dir, filepath.FromSlash(rel)))
+				if err != nil {
+					return nil, err
+				}
+				if !bytes.Equal(disk, src) {
+					vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: wrel + " is out of date", Hint: hint})
+				}
+			case onDisk[rel]:
+				vs = append(vs, Violation{Rule: RuleGenerated, Pos: pos, Message: wrel + " is no longer needed", Hint: hint})
+			}
+		}
+	}
+	return vs, nil
+}
+
+func sortedKeys(m map[string][]byte, extra []string) []string {
+	set := map[string]bool{}
+	for k := range m {
+		set[k] = true
+	}
+	for _, k := range extra {
+		set[k] = true
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // inferModules infers the module of every feature without a hand-written

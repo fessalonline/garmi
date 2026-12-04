@@ -152,6 +152,15 @@ g wire. DO NOT EDIT.` and are regenerated in place; hand-written files are never
 - `<feature>/module_gen.go` and `<feature>/new_gen.go` for inferred features (§3). Wire removes
   them when they are no longer needed, and refuses to remove a file without the generated
   header.
+- `views/<dir>/props.gen.ts` and `pages/props.gen.ts`, the TypeScript types of the template
+  variables, when the app has `.ts` templates there (ADR 0008, `internal/propsgen`). A view
+  set's file holds `Props` (the ViewSet's `Vars` plus the app's `Globals`) and one
+  `<View>Props` alias per `.ts` view; the pages file holds `PageProps` from `Globals`. Go types
+  map the way `encoding/json` encodes them: `json` tags rename, `omitempty` makes a field
+  optional, pointers, slices and maps may be `null`, `time.Time` and `[]byte` are strings,
+  embedded structs are flattened. A `MarshalJSON` method, a channel, func, complex or generic
+  type, or a type from outside the project is an error that names the variable and field:
+  declare a view model type instead.
 
 Values the app supplies itself (a `*sql.DB`, `uow.UnitOfWork`, a logger) are fields of a
 hand-written `type Externals struct` in `cmd/<app>/main.go`. A constructor parameter resolves
@@ -289,7 +298,8 @@ export default function render(p: Props): SafeHTML {           // a layout: (p, 
   contextual like Scriggo's: never interpolate into unquoted attributes, `<script>` or `<style>`.
 - Imports: `"garmi"` and relative paths only (no npm packages, no `node_modules`).
 - Template variables reach the module as JSON (`encoding/json`), so `json` tags apply; function
-  values such as `island` are left out.
+  values such as `island` are left out, and declared variables that are missing get their zero
+  value. `garmi g wire` writes their types to `props.gen.ts` (§4).
 - `.ts` and `.gox` mix freely: a `.ts` page may use a `.gox` layout and the reverse. A layout
   name, view name or route defined in both languages is an error.
 - `garmi run ssr` compiles them (§7) into `dist/ssr/ts/<path>.js` with
@@ -357,7 +367,9 @@ and injects `*mvc.Views` (an external) into controllers. Views are web-only: mob
 
 A view may also be a `.ts` template (§5), `views/products/show.ts`, rendered by the same
 `views.Render(…, "products/show", …)`. Its data still comes from the ViewSet's Go types, as
-JSON; the view declares the matching props interface.
+JSON, and `garmi g wire` turns those types into `views/products/props.gen.ts` (§4), so
+`import type { ShowProps } from "./props.gen"` makes the compiler check the view against Go.
+Variables a controller does not pass get their zero value, as in Scriggo.
 
 Web apps wrap their router in Go's `http.CrossOriginProtection`, which rejects cross-origin
 POST, PUT and DELETE requests (CSRF) using `Sec-Fetch-Site` and `Origin`. Forms use GET and
@@ -511,8 +523,9 @@ bounded contexts is acceptable and preferable to coupling them.
 3. `pkg/platform` may not import any feature.
 4. A feature that uses another module must list it in `ModuleDef.Imports` (inferred modules
    import every feature they use).
-5. An inferred feature's `module_gen.go` and `new_gen.go` must match what `garmi g wire` would
-   write now; a missing, stale or unneeded generated file is a `generated` violation.
+5. An inferred feature's `module_gen.go` and `new_gen.go`, and the `props.gen.ts` files of
+   `.ts` templates, must match what `garmi g wire` would write now; a missing, stale or
+   unneeded generated file is a `generated` violation.
 
 `//go:use` entries are checked by `garmi g wire`, not by the linter: an entry that names another
 module's middleware resolves only if that module is in `Imports` and the middleware is in its
@@ -540,7 +553,7 @@ are skipped.
 | `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
 | `garmi g module <n> [--with-repository] [--explicit]` | Feature package whose module `garmi g wire` infers into `module_gen.go`; `--explicit` writes a `module.go` (§3) | ADR 0007 |
 | `garmi fmt [-p <project>] [--check]` | Run the pinned `goimports` on hand-written Go files (generated files are skipped); generators also run it on what they write when it is already installed | ADR 0007 |
-| `garmi g wire -p <app> [--explain]` | `wire_gen.go`, routes, OpenAPI, and inferred `module_gen.go`/`new_gen.go`; `--explain` says why each entry was inferred (§3, §4) | ADR 0007 |
+| `garmi g wire -p <app> [--explain]` | `wire_gen.go`, routes, OpenAPI, inferred `module_gen.go`/`new_gen.go`, and `props.gen.ts` for `.ts` templates; `--explain` says why each entry was inferred (§3, §4) | ADR 0007, 0008 |
 | `garmi g graphql\|wasm-component` | GraphQL schema + resolvers + TS types; WASM island | 3 |
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
 | `garmi g adapter <n> -p <app> -m <module> --port <Port> [--http] [--replace]` | Adapter stubs for a port, optionally over HTTP (§8.3) | ADR 0006 |
