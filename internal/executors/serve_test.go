@@ -35,14 +35,6 @@ func TestWasmBuildNeedsIslandsAndTinyGo(t *testing.T) {
 	assert.ErrorIs(t, BuildIslands(context.Background(), dir, names, "z", io.Discard), ErrTinyGoNotAvailable)
 }
 
-func TestAirConfig(t *testing.T) {
-	c := airConfig("./cmd/web")
-	assert.Contains(t, c, `cmd = "go build -o ./dist/dev/app`)
-	assert.Contains(t, c, ` ./cmd/web"`)
-	assert.Contains(t, c, `entrypoint = ["./dist/dev/app`)
-	assert.Contains(t, c, `"pages", "layouts", "islands"`)
-}
-
 func TestDevProxyInjectsHMRAndStreamsEvents(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/data.json" {

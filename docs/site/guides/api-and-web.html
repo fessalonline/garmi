@@ -87,8 +87,6 @@ calls the api over HTTP. You go from installing the CLI to running production bi
     <tr><td>curl</td><td>Calls the JSON API from a terminal</td><td><code>curl --version</code></td></tr>
   </tbody>
 </table></div>
-<p>The first <code>garmi run serve</code> downloads the pinned Air live-reloader once, so you need
-network access for that step.</p>
 </section>
 
 <section id="install">
@@ -459,11 +457,11 @@ tasks:
 <div class="code"><div class="code-label">terminal 2</div>
 <pre><code>garmi run serve web</code></pre></div>
 <div class="code"><div class="code-label out">Output (terminal 1)</div>
-<pre class="out">api:serve | &gt; ~/.cache/garmi/tools/air@v1.67.4/air -c dist/dev/air.toml # proxy :8081
+<pre class="out">api:serve | &gt; go build -o dist/dev/app ./cmd/api &amp;&amp; dist/dev/app # proxy :8081
 api:serve │ dev server on http://localhost:8081 (app on 127.0.0.1:37557; HMR /__garmi/hmr)
 api:serve:app │ {"time":"…","level":"INFO","msg":"listening","addr":"127.0.0.1:37557"}</pre></div>
-<p><code>garmi run serve</code> runs the app under Air: it rebuilds and restarts on every
-<code>.go</code> change, serves <code>.gox</code> files straight from disk, and reloads open browser
+<p><code>garmi run serve</code> builds and runs the app itself: it rebuilds and restarts on every
+<code>.go</code> change (a failed build keeps the running app), serves <code>.gox</code> files straight from disk, and reloads open browser
 tabs. The public port (8080 or 8081) is a small proxy in front of the app's internal port.</p>
 <p>Stop a server with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 </section>

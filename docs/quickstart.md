@@ -54,8 +54,6 @@ garmi run serve web
 The `go get` adds the Garmi module to the app's `go.mod`; `garmi g app` prints it as a reminder.
 Skip it if you created the workspace with `--garmi-path`.
 
-The first run installs the pinned Air live-reloader into Garmi's cache directory
-(`~/.cache/garmi/tools` on Linux), so it needs the network once; later runs work offline.
 Open <http://localhost:8080>. `garmi run serve` rebuilds on change and reloads the browser. Add a
 page in another terminal:
 

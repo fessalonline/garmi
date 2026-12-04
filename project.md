@@ -65,7 +65,7 @@ third-party module or tool stays only when neither would do. [`docs/dependencies
 lists every remaining one, with the reason, where it is used, and its status in the ADR 0009
 steps. Adding one needs an issue, and an ADR if it changes the architecture; it is added to that
 file in the same change. Tools (the TypeScript 7.1 compiler of ADR 0008, gqlgen, goimports, and
-until their removal Air, qtc and templ) are pinned in `internal/executors/tools.go`, installed on
+until their removal qtc and templ) are pinned in `internal/executors/tools.go`, installed on
 first use with `go install`, and never imported; Garmi never runs a `tsc` from `PATH`. Tests use
 `internal/testkit` (production code in `pkg/` never imports `internal/`; tests may import
 `internal/testkit`).
@@ -573,7 +573,7 @@ are skipped.
 | `garmi cache stats\|clean\|verify` | Cache observability and defect detection | 2 |
 | `garmi list` | List projects and tasks | 2 |
 | `-C, --cwd <dir>` | Global: run as if started in `<dir>` | 2 |
-| `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, Air, TypeScript 7.1, AI tools, mobile) | 2 (mobile: 4) |
+| `garmi doctor` | Toolchain validation (Go, TinyGo, gqlgen, TypeScript 7.1, AI tools, mobile) | 2 (mobile: 4) |
 | `garmi ai init [--targets] [--packs]\|sync [--check] [--force]\|add\|remove\|status\|doctor\|mcp [--http addr]` | AI integration lifecycle | 3 |
 | `garmi mobile init <n>\|build --platform p [proj]\|dev [proj]\|run --platform p [proj]\|doctor [--platform p]` | Mobile workflow (build = `ios`/`android` task; run = build + adb / simctl install and launch) | 4 |
 
@@ -665,11 +665,15 @@ and compares outputs byte-for-byte to detect non-hermetic tasks.
 | `graphql-gen` | `gqlgen generate` (requires `gqlgen.yml`), then `graph/client/types.ts` from the schema | gqlgen |
 | `typecheck` | `go vet`, `.gox` parse + Scriggo syntax, TS pages and `.ts` files via `pkg/tsmap` | go (pinned `tsc`, optional) |
 | `wasm-build` | `tinygo build -target wasm` per island → `dist/wasm`, plus `wasm_exec.js` | TinyGo |
-| `dev-serve` | Air + reverse proxy with SSE HMR + `.gox`/CSS/island watchers (long-running, never cached) | Air, TinyGo (optional) |
+| `dev-serve` | `go build` + restart on `.go`/`.sql` changes, reverse proxy with SSE HMR, `.gox`/CSS/island watchers (long-running, never cached) | go, TinyGo (optional) |
 | `mobile-build` | Checks every prerequisite first, then `gomobile bind` → `dist/mobile/{android/garmi.aar,ios/Garmi.xcframework}` and Gradle `assembleDebug` / XcodeGen + `xcodebuild` (simulator); `mode: bind` stops after bind, `mode: native` needs `goxui` (never cached) | gomobile, Android SDK + NDK r26+, JDK 11+, Gradle, Xcode 15+, XcodeGen |
 
-**Dev serve** (`garmi run serve`): the `dev-serve` executor writes `dist/dev/air.toml` and
-starts Air (in its own process group) with `GARMI_DEV=1` and `ADDR` set to an internal port. The
+**Dev serve** (`garmi run serve`): the `dev-serve` executor builds the app with
+`go build -o dist/dev/app <main>` and runs it in its own process group with `GARMI_DEV=1` and
+`ADDR` set to an internal port. A change to a `.go` or `.sql` file (not tests, `testdata`,
+`dist`, `pages`, `layouts` or `islands`) rebuilds it; on success the old process gets an
+interrupt, then a kill after 2 seconds, and the new one starts. A failed build prints the
+compiler errors and keeps the running app (ADR 0009). The
 web template's `site.FS()` then reads pages from disk, and `mvc.Options.Reload` reloads changed
 pages without restarting. A reverse proxy on `port` (default 8080) appends an HMR client to
 HTML responses (streaming is preserved) and serves Server-Sent Events at `/__garmi/hmr`.
@@ -680,7 +684,7 @@ restarts; `css` is sent after stylesheet changes. When the app is down the proxy
 `project:task │` prefix (sub-processes `:app`, `:watch`, `:ssr`, `:wasm`). Ctrl-C/SIGTERM
 interrupts the whole process group.
 
-For tools that can be pinned (gqlgen, qtc, templ, Air), Garmi uses the binary on `PATH` if there is
+For tools that can be pinned (gqlgen, qtc, templ), Garmi uses the binary on `PATH` if there is
 one, and otherwise runs `go run <pkg>@<pinned version>`. If neither works, the error names the
 tool and the fix.
 

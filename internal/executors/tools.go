@@ -34,7 +34,6 @@ var (
 	ToolGqlgen = Tool{Binary: "gqlgen", Package: "github.com/99designs/gqlgen", Version: "v0.17.98"}
 	ToolQtc    = Tool{Binary: "qtc", Package: "github.com/valyala/quicktemplate/qtc", Version: "v1.8.0"}
 	ToolTempl  = Tool{Binary: "templ", Package: "github.com/a-h/templ/cmd/templ", Version: "v0.3.1118"}
-	ToolAir    = Tool{Binary: "air", Package: "github.com/air-verse/air", Version: "v1.67.4"}
 )
 
 // ErrGoNotAvailable is returned when the go command is missing.
@@ -85,7 +84,7 @@ func (t Tool) Command() ([]string, error) {
 // Ensure returns a command that runs the tool without going through
 // `go run`: the binary on PATH, or the pinned build in ToolCacheDir, which it
 // installs with `go install <package>@<version>` the first time. Use it for
-// tools that are started repeatedly, such as Air, so only the first start
+// tools that are started repeatedly, such as goimports, so only the first start
 // needs the network.
 func (t Tool) Ensure(ctx context.Context, out io.Writer) ([]string, error) {
 	if p, err := LookPath(t.Binary); err == nil {

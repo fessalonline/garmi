@@ -8,7 +8,7 @@ import (
 )
 
 // ownGroup starts cmd in its own process group, so that stopping it reaches
-// every descendant (`go run` → air → the app).
+// every descendant (the app and anything it starts).
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

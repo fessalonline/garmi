@@ -93,8 +93,6 @@ partners) need the data as JSON, or a separate team owns it, see
     <tr><td>PostgreSQL</td><td>The app's database. This guide runs it in Docker</td><td><code>docker --version</code></td></tr>
   </tbody>
 </table></div>
-<p>The first <code>garmi run serve</code> downloads the pinned Air live-reloader once, so you need
-network access for that step.</p>
 </section>
 
 <section id="install">
@@ -589,7 +587,7 @@ DATABASE_URL=postgres://postgres:garmi@127.0.0.1:5432/store?sslmode=disable</cod
 <div class="code"><div class="code-label">shell · in store/</div>
 <pre><code>garmi run serve web</code></pre></div>
 <div class="code"><div class="code-label out">Output</div>
-<pre class="out">web:serve | &gt; ~/.cache/garmi/tools/air@v1.67.4/air -c dist/dev/air.toml # proxy :8080
+<pre class="out">web:serve | &gt; go build -o dist/dev/app ./cmd/web &amp;&amp; dist/dev/app # proxy :8080
 web:serve │ dev server on http://localhost:8080 (app on 127.0.0.1:37865; HMR /__garmi/hmr)
 web:serve:app │ {"time":"…","level":"INFO","msg":"listening","addr":"127.0.0.1:37865","pages":1}</pre></div>
 <p>Open <a href="http://localhost:8080/products">http://localhost:8080/products</a>:</p>

@@ -329,7 +329,7 @@ transitive dependent.
 
 ### `garmi doctor`
 
-`garmi doctor` checks the Go, TinyGo, gqlgen, Air, TypeScript 7.1 compiler, codegen and AI tool installations. It
+`garmi doctor` checks the Go, TinyGo, gqlgen, TypeScript 7.1 compiler, codegen and AI tool installations. It
 has no flags.
 
 ### `garmi ai`

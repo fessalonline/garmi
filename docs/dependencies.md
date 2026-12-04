@@ -8,7 +8,7 @@ issue and, if it changes the architecture, an ADR. Then it is added to this file
 change.
 
 ADR 0009 is implemented step by step. This file shows the state of the
-`adr-0009-steps-3-7` branch: steps 1 to 4 are done, and steps 5 to 7 remain (see
+`adr-0009-steps-3-7` branch: steps 1 to 5 are done, and steps 6 and 7 remain (see
 [Remaining steps](#remaining-steps)).
 
 ## Go modules Garmi imports
@@ -33,7 +33,6 @@ with `go install`. `garmi doctor` reports them.
 | TypeScript 7.1 compiler (`github.com/microsoft/TypeScript/tsc/cmd/tsc`) | `garmi run ssr`, `garmi run typecheck`, MCP `resolve_types` ([ADR 0008](adr/0008-typescript-templates-on-the-native-compiler.md)) | No TypeScript compiler in Go's standard library | Kept |
 | gqlgen (`github.com/99designs/gqlgen`) | `garmi g graphql`, the `graphql-gen` executor | No GraphQL code generator | Kept |
 | goimports (`golang.org/x/tools/cmd/goimports`) | `garmi fmt` | `go/format` formats code but cannot add or remove imports | Kept |
-| Air (`github.com/air-verse/air`) | `garmi run serve` rebuilds and restarts the app | `os/exec` and the existing file watcher | To be replaced (step 5) |
 | qtc (`github.com/valyala/quicktemplate/qtc`) | `.gox` pages with `engine: quicktemplate` | `html/template` | To be removed (step 6) |
 | templ (`github.com/a-h/templ/cmd/templ`) | `.gox` pages with `engine: templ` | `html/template` | To be removed (step 6) |
 
@@ -56,16 +55,13 @@ generated tests use only the `testing` package. Two optional generators bring in
 | `github.com/stretchr/testify` | `internal/testkit/assert` and `internal/testkit/require`: the 29 assertions Garmi's tests use, with the same names | 2 (8a2ebf1) |
 | `github.com/spf13/cobra` (with `pflag`, `mousetrap`) | `internal/cli/command` on `flag`: subcommands and aliases, flags before or after arguments, `-x` shorthands, persistent and required flags, argument checks, generated help and "did you mean" suggestions. `garmi completion` is dropped | 3 |
 | `gopkg.in/yaml.v3` | `pkg/yaml`, a YAML subset with line and column on every node and error: block and flow mappings and sequences, plain and quoted scalars, comments; strict decoding (unknown and duplicate keys are errors), `UnmarshalYAML`, and `Marshal`, whose `garmi-ai.yaml` output matches yaml.v3's byte for byte. Anchors, aliases, tags, block scalars, multi-line scalars and multiple documents are errors. `garmi g graphql` and `g wasm-component` now add their task to `project.yaml` as one inserted line, keeping comments | 4 |
+| Air (`github.com/air-verse/air`, pinned tool) | `garmi run serve` builds with `go build`, runs the app in its own process group, rebuilds on `.go` and `.sql` changes and restarts it (interrupt, then kill after 2 s). A failed build keeps the running app. Each start sends the browser `reload` once the app accepts connections | 5 |
 
 ## Remaining steps
 
 These are the remaining steps of [ADR 0009](adr/0009-standard-library-first.md), one signed-off
 commit each.
 
-5. **A built-in restart loop in `garmi run serve` in place of Air.**
-   - It builds with `go build`, runs the app, watches `.go` and `.sql` files with the existing
-     poller, rebuilds on a change, and restarts the app.
-   - A failed build keeps the running app.
 6. **`.gox` on `html/template` in place of Scriggo.** This is a breaking change to the template
    syntax.
    - Pages use `{{ .title }}`, `{{ if }}`, `{{ range }}` and `{{ end }}`. Layouts use

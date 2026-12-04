@@ -105,7 +105,7 @@ func TestToolPrefersPinnedBuild(t *testing.T) {
 		}
 		return "", exec.ErrNotFound
 	}
-	bin := filepath.Join(dir, "air@"+ToolAir.Version, "air"+exeSuffix())
+	bin := filepath.Join(dir, "gqlgen@"+ToolGqlgen.Version, "gqlgen"+exeSuffix())
 	require.NoError(t, os.MkdirAll(filepath.Dir(bin), 0o755))
 	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755))
 
@@ -113,8 +113,8 @@ func TestToolPrefersPinnedBuild(t *testing.T) {
 		name string
 		get  func() ([]string, error)
 	}{
-		{"Command", ToolAir.Command},
-		{"Ensure", func() ([]string, error) { return ToolAir.Ensure(context.Background(), io.Discard) }},
+		{"Command", ToolGqlgen.Command},
+		{"Ensure", func() ([]string, error) { return ToolGqlgen.Ensure(context.Background(), io.Discard) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestToolEnsureWithoutGo(t *testing.T) {
 	orig := LookPath
 	t.Cleanup(func() { LookPath = orig })
 	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-	_, err := ToolAir.Ensure(context.Background(), io.Discard)
+	_, err := ToolGqlgen.Ensure(context.Background(), io.Discard)
 	assert.ErrorIs(t, err, ErrGoNotAvailable)
 }
 

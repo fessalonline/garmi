@@ -84,8 +84,6 @@ func checks() []check {
 			hint: "used by ssr-build for engine: quicktemplate pages"},
 		{name: "templ", bin: "templ", args: []string{"version"}, tool: &executors.ToolTempl,
 			hint: "used by ssr-build for engine: templ pages"},
-		{name: "Air", bin: "air", args: []string{"-v"}, tool: &executors.ToolAir,
-			hint: "live reload for `garmi run serve`"},
 		{name: tsCheckName, custom: checkTypeScript},
 		{name: "sqlc", bin: "sqlc", args: []string{"version"},
 			hint: "regenerates sqlc repositories: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest"},
