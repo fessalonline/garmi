@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 // fakeDriver records transaction events; no real database is involved.

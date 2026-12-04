@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 func recorder(events *[]string, name string, startErr error) Hook {

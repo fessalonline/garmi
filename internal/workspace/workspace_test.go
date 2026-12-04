@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 // writeTree writes files (slash paths -> content) under a temp dir.

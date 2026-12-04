@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 // tsFixture is a compiled tree: sources (as the app's files) and the

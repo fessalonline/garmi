@@ -11,8 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 // fakeEnv builds a MobileEnv from a file map, PATH entries and command outputs.

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 // TestMCPOverStdio builds the garmi binary, starts `garmi ai mcp` in a new

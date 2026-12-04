@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
 
 	"github.com/fessalonline/garmi/internal/executors"
 )

@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"context"
+	"os/exec"
+
 	"github.com/fessalonline/garmi/internal/doctor"
 	"github.com/fessalonline/garmi/internal/executors"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"os/exec"
+	"github.com/fessalonline/garmi/internal/testkit/assert"
+	"github.com/fessalonline/garmi/internal/testkit/require"
 )
 
 func garmi(t *testing.T, dir string, args ...string) (string, error) {
