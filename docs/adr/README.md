@@ -15,6 +15,7 @@ Architectural changes need an accepted ADR before implementation (see
 | [0007](0007-convention-inferred-modules-and-page-defaults.md) | Convention-inferred modules, generated constructors and page defaults | Accepted |
 | [0008](0008-typescript-templates-on-the-native-compiler.md) | TypeScript templates on the native TypeScript 7.1 compiler, without Node.js | Accepted |
 | [0009](0009-standard-library-first.md) | Standard library first: fewer third-party dependencies | Accepted |
+| [0010](0010-garmi-owned-modules.md) | Garmi module family: separately versioned modules, organised like NestJS and Angular | Proposed (plan) |
 
 ## Writing a new ADR
 
