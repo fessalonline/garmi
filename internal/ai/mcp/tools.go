@@ -293,6 +293,7 @@ type genIn struct {
 	Replace        bool     `json:"replace,omitempty" jsonschema:"adapter: replace the module's current provider of the port"`
 	Explicit       bool     `json:"explicit,omitempty" jsonschema:"module, resource: write a hand-written module.go instead of an inferred module_gen.go"`
 	Explain        bool     `json:"explain,omitempty" jsonschema:"wire: explain every entry of inferred modules in the notes"`
+	TS             bool     `json:"ts,omitempty" jsonschema:"app (web), page, resource: write .ts templates instead of .gox"`
 	DryRun         bool     `json:"dryRun,omitempty" jsonschema:"report the files without writing them"`
 	Force          bool     `json:"force,omitempty" jsonschema:"overwrite existing files that differ"`
 }
@@ -328,7 +329,7 @@ func (s *Server) generatorInvoke(_ context.Context, _ *sdk.CallToolRequest, in g
 	plan, err := gen.Run(&generators.Context{Root: ws.Root, Workspace: ws, Now: time.Now}, generators.Options{
 		Name: in.Name, Project: in.Project, Module: in.Module, Engine: in.Engine, Kind: in.Kind, WithRepository: in.WithRepository, Web: in.Web,
 		Template: in.Template, Keys: in.Keys, Port: in.Port, HTTP: in.HTTP, Replace: in.Replace,
-		Explicit: in.Explicit, Explain: in.Explain,
+		Explicit: in.Explicit, Explain: in.Explain, TS: in.TS,
 	})
 	if err != nil {
 		return nil, genOut{}, err

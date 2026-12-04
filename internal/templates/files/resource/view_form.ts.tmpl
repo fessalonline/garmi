@@ -1,0 +1,16 @@
+import { html, type SafeHTML } from "garmi";
+import type { FormProps } from "./props.gen";
+
+export default function render(p: FormProps): SafeHTML {
+  const form = p.form;
+  const action = form.ID === 0 ? "[[ .Route ]]" : `[[ .Route ]]/${form.ID}`;
+  const msg = form.Errors?.["name"] ?? "";
+  return html`<h1>${form.ID === 0 ? "New" : "Edit"} [[ .EntityLower ]]</h1>
+<form method="post" action="${action}">
+  <label>Name <input name="name" value="${form.Name}" required></label>
+  ${msg ? html`<p role="alert">${msg}</p>` : ""}
+  <button type="submit">Save</button>
+</form>
+<p><a href="[[ .Route ]]">Cancel</a></p>
+`;
+}

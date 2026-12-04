@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/fessalonline/garmi/internal/workspace"
@@ -90,6 +91,10 @@ func genResource(ctx *Context, o Options) (*Plan, error) {
 		return nil, err
 	}
 	data["Explicit"] = o.Explicit
+	data["TS"] = o.TS
+	if o.TS && target.shape != shapeWeb && web == nil {
+		return nil, fmt.Errorf("--ts writes .ts views, which belong to web apps; %s is an api app: add --web <web-app>", proj.Name)
+	}
 	if err := checkFree(ctx, proj, data); err != nil {
 		return nil, err
 	}
@@ -128,6 +133,7 @@ func genResource(ctx *Context, o Options) (*Plan, error) {
 		wdir := path.Join(web.proj.Rel, wdata["Pkg"].(string))
 		wctl := wdir + "/" + Snake(o.Name) + "_controller"
 		wdata["Explicit"] = o.Explicit
+		wdata["TS"] = o.TS
 		if o.Explicit {
 			if err := p.render(wdir+"/module.go", "resource/module.go", wdata); err != nil {
 				return nil, err
@@ -232,13 +238,17 @@ func resourceModel(ctx *Context, p *Plan, proj *workspace.Project, data map[stri
 // the views of a web app.
 func resourceWebFiles(p *Plan, proj *workspace.Project, dir, ctl string, data map[string]any) error {
 	views := path.Join(proj.Rel, "views", data["Name"].(string))
+	ext := tmplExt(data["TS"] == true)
+	if data["TS"] == true && !testsCompileTS(proj) {
+		p.Notes = append(p.Notes, fmt.Sprintf("%s's .ts views compile with `garmi run ssr %s`; run it before `go test` (or add `dependsOn: [ssr]` to the test task in %s/project.yaml)", proj.Name, proj.Name, proj.Rel))
+	}
 	return renderAll(p, data, [][2]string{
 		{ctl + ".go", "resource/controller_web.go"},
 		{ctl + "_test.go", "resource/controller_web_test.go"},
 		{dir + "/views.go", "resource/views.go"},
-		{views + "/index.gox", "resource/view_index.gox"},
-		{views + "/show.gox", "resource/view_show.gox"},
-		{views + "/form.gox", "resource/view_form.gox"},
+		{views + "/index" + ext, "resource/view_index" + ext},
+		{views + "/show" + ext, "resource/view_show" + ext},
+		{views + "/form" + ext, "resource/view_form" + ext},
 	})
 }
 
@@ -322,4 +332,14 @@ func envMissing(mainFile string) string {
 		"  env := config.Layered(config.OS(), dotenv)\n" +
 		"and pass Env: env to Build (import " + configImport + ").\n" +
 		"Compare with a new app: `garmi g app <name> --dry-run` shows the current template"
+}
+
+// testsCompileTS reports whether the project's test task runs ssr first, as
+// in apps generated with --ts.
+func testsCompileTS(proj *workspace.Project) bool {
+	if proj.Config == nil {
+		return false
+	}
+	t, ok := proj.Config.Tasks["test"]
+	return ok && slices.Contains(t.DependsOn, "ssr")
 }

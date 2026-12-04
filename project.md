@@ -549,8 +549,8 @@ are skipped.
 |---|---|---|
 | `garmi --help`, `garmi version` | Help and version | 1 |
 | `garmi new <ws> [--ai=claude,cursor,copilot,codex] [--garmi-path]` | Scaffold workspace; `--ai` also writes every target's AI files | 2 (AI: 3) |
-| `garmi g app <n> [--kind api\|web\|lib]` | App under `apps/` or library under `libs/`; adds to `go.work` | 2 |
-| `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection) | 2 |
+| `garmi g app <n> [--kind api\|web\|lib] [--ts]` | App under `apps/` or library under `libs/`; adds to `go.work`. `--ts`: web app with `.ts` layout and index page | 2, ADR 0008 |
+| `garmi g module\|controller\|service\|page\|repository\|migration\|wire` | Generators (`--dry-run`, `--force`, conflict detection); `page --ts` writes a `.ts` page | 2 |
 | `garmi g module <n> [--with-repository] [--explicit]` | Feature package whose module `garmi g wire` infers into `module_gen.go`; `--explicit` writes a `module.go` (§3) | ADR 0007 |
 | `garmi fmt [-p <project>] [--check]` | Run the pinned `goimports` on hand-written Go files (generated files are skipped); generators also run it on what they write when it is already installed | ADR 0007 |
 | `garmi g wire -p <app> [--explain]` | `wire_gen.go`, routes, OpenAPI, inferred `module_gen.go`/`new_gen.go`, and `props.gen.ts` for `.ts` templates; `--explain` says why each entry was inferred (§3, §4) | ADR 0007, 0008 |
@@ -558,7 +558,7 @@ are skipped.
 | `garmi g middleware <n> -p <app> -m <module> [--template basic\|guard\|recover]` | Middleware provider with a `Wrap` method, attached app-wide or with `//go:use` (§4) | ADR 0006 |
 | `garmi g adapter <n> -p <app> -m <module> --port <Port> [--http] [--replace]` | Adapter stubs for a port, optionally over HTTP (§8.3) | ADR 0006 |
 | `garmi g config <module> -p <app> [--key NAME:type[=default]]...` | Module settings read from the app's `Env` (§4.1) | ADR 0006 |
-| `garmi g resource <n> -p <app> [--web <web-app>] [--explicit]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1) | ADR 0005 |
+| `garmi g resource <n> -p <app> [--web <web-app>] [--explicit] [--ts]` | Wired CRUD feature: MVC pages (web), JSON API (api), or both (§6.1); `--ts` writes `.ts` views | ADR 0005, 0008 |
 | `garmi g mobile-app <n> [--web <app>] [--app-id id]` | WebView app (Go + iOS/Android shells) sharing a web app's pages | 4 |
 | `garmi g mobile-lib\|mobile-native\|interop-flutter <n>` | gomobile-bind library; experimental GOX `.goxui` app; Flutter dart:ffi bridge | 4 |
 | `garmi g migrate <src> --from=nestjs\|express\|nextjs -p <app> [--module m]` | NestJS modules → `ModuleDef` packages; Express routes → controllers; Next.js pages → `.gox` | 4 |

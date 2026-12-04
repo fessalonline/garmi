@@ -2,7 +2,7 @@ package [[ .Pkg ]]
 
 import "github.com/fessalonline/garmi/pkg/mvc"
 
-// Form is the view model of views/[[ .Name ]]/form.gox: the submitted values
+// Form is the view model of views/[[ .Name ]]/form.[[ if .TS ]]ts[[ else ]]gox[[ end ]]: the submitted values
 // and the validation errors, keyed by field.
 type Form struct {
 	ID     int64 // 0 for a new [[ .EntityLower ]]
@@ -10,9 +10,15 @@ type Form struct {
 	Errors map[string]string
 }
 
+[[- if .TS ]]
+// Views declares the variables of views/[[ .Name ]]/*.ts and their Go types.
+// `garmi g wire` collects it into the app's ViewSets() and writes their
+// TypeScript types to views/[[ .Name ]]/props.gen.ts.
+[[- else ]]
 // Views declares the variables of views/[[ .Name ]]/*.gox and their types, so
 // the templates are type-checked against them at startup. `garmi g wire`
 // collects it into the app's ViewSets().
+[[- end ]]
 var Views = mvc.ViewSet{
 	Dir: "[[ .Name ]]",
 	Vars: map[string]any{

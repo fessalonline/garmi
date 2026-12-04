@@ -1,0 +1,14 @@
+import { html, type SafeHTML } from "garmi";
+import type { IndexProps } from "./props.gen";
+
+export default function render(p: IndexProps): SafeHTML {
+  const rows = p.[[ .PluralLower ]] ?? [];
+  return html`<h1>[[ .Title ]]</h1>
+<p><a href="[[ .Route ]]/new">New [[ .EntityLower ]]</a></p>
+${rows.length === 0
+    ? html`<p>No [[ .PluralWords ]] yet.</p>`
+    : html`<ul>
+${rows.map((row) => html`  <li><a href="[[ .Route ]]/${row.id}">${row.name}</a></li>
+`)}</ul>`}
+`;
+}

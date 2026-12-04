@@ -76,10 +76,20 @@ func (s *fakeStore) Delete(_ context.Context, id int64) error {
 // TestControllerPages renders the real views (../views/[[ .Name ]]) with the
 // app's globals, as the server does.
 func TestControllerPages(t *testing.T) {
+[[- if .TS ]]
+	views, err := mvc.Load(os.DirFS(".."), mvc.Options{Globals: site.Globals, ViewData: site.Data, ViewSets: []mvc.ViewSet{Views}, OnlyViewSets: true, CompiledTS: os.DirFS("../dist/ssr/ts")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views.Warnings) > 0 {
+		t.Fatalf("%v: run `garmi run ssr` first", views.Warnings)
+	}
+[[- else ]]
 	views, err := mvc.Load(os.DirFS(".."), mvc.Options{Globals: site.Globals, ViewData: site.Data, ViewSets: []mvc.ViewSet{Views}, OnlyViewSets: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+[[- end ]]
 [[- if .ClientMode ]]
 	store := &fakeStore{rows: map[int64][[ .Entity ]]{}}
 [[- else ]]

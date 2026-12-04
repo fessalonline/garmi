@@ -35,6 +35,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 		"app": {"app <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.Kind, "kind", "api", "project kind: api, web or lib (libs/<name>)")
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name> or <workspace>/libs/<name>)")
+			c.Flags().BoolVar(&o.TS, "ts", false, "web apps: write layouts/main.ts and pages/index.ts instead of .gox (ADR 0008)")
 		}},
 		"module": {"module <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
@@ -65,7 +66,10 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			c.Flags().StringArrayVar(&o.Keys, "key", nil, "a setting NAME:type[=default] (repeatable); types string, int, bool, duration, url, secret; no default means required")
 		}},
-		"page": {"page <path>", cobra.ExactArgs(1), projectFlag},
+		"page": {"page <path>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+			projectFlag(c, o)
+			c.Flags().BoolVar(&o.TS, "ts", false, "write pages/<path>.ts, a TypeScript page, instead of .gox (ADR 0008)")
+		}},
 		"repository": {"repository <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Engine, "engine", "sqlc", "persistence engine: sqlc (default), ent or gorm")
@@ -75,6 +79,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Web, "web", "", "api target only: also generate pages in this web app that call the api")
 			c.Flags().BoolVar(&o.Explicit, "explicit", false, "write a hand-written module.go instead of letting garmi g wire infer module_gen.go")
+			c.Flags().BoolVar(&o.TS, "ts", false, "write the views as .ts templates (index, show, form) instead of .gox (ADR 0008)")
 		}},
 		"wire": {"wire", cobra.NoArgs, func(c *cobra.Command, o *generators.Options) {
 			projectFlag(c, o)

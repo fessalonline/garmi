@@ -1,0 +1,9 @@
+import { html, type SafeHTML } from "garmi";
+import type { PageProps } from "./props.gen";
+
+// A .ts page: its default export renders it. PageProps comes from Globals in
+// site.go (`garmi g wire` writes props.gen.ts).
+export default function render(p: PageProps): SafeHTML {
+  return html`<h1>${p.title}</h1>
+<p>Served by Garmi from <code>pages/index.ts</code> at ${p.path}.</p>`;
+}

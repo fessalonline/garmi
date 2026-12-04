@@ -5,7 +5,12 @@ tasks:
   build:
     options:
       main: ./cmd/[[ .Name ]]
+[[- if .TS ]]
+  test:
+    dependsOn: [ssr] # the .ts templates compile to dist/ssr/ts first
+[[- else ]]
   test: {}
+[[- end ]]
   typecheck: {}
 [[- if eq .Kind "web" ]]
   ssr: {}

@@ -1,0 +1,15 @@
+import { html, type SafeHTML } from "garmi";
+import type { ShowProps } from "./props.gen";
+
+export default function render(p: ShowProps): SafeHTML {
+  const row = p.[[ .EntityLower ]];
+  return html`<h1>${row.name}</h1>
+<p>
+  <a href="[[ .Route ]]/${row.id}/edit">Edit</a> ·
+  <a href="[[ .Route ]]">All [[ .PluralWords ]]</a>
+</p>
+<form method="post" action="[[ .Route ]]/${row.id}/delete">
+  <button type="submit">Delete</button>
+</form>
+`;
+}

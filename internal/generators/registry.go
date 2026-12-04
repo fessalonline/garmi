@@ -59,6 +59,7 @@ type Options struct {
 	Replace        bool     // adapter: replace the module's current provider of the port
 	Explain        bool     // wire: explain every entry of inferred modules
 	Explicit       bool     // module, resource: write a hand-written module.go instead of inferring it
+	TS             bool     // app (web), page, resource: .ts templates instead of .gox (ADR 0008)
 }
 
 // Op is one file operation. Paths are slash-separated, relative to Root.

@@ -1,0 +1,7 @@
+import { html, type SafeHTML } from "garmi";
+import type { PageProps } from "[[ .PropsImport ]]";
+
+export default function render(p: PageProps): SafeHTML {
+  return html`<h1>${p.title}</h1>
+<p>This is <code>pages/[[ .File ]]</code>, served at [[ .Route ]].</p>`;
+}

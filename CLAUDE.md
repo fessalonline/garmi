@@ -25,13 +25,13 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 ## `garmi g` reference
 | Generator | Use |
 |---|---|
-| `app <name> --kind=api\|web\|lib` | New project |
-| `resource <name> [--web <web-app>]` | Wired CRUD feature: MVC pages (web) or JSON (api) |
+| `app <name> --kind=api\|web\|lib [--ts]` | New project |
+| `resource <name> [--web <web-app>] [--ts]` | Wired CRUD feature: MVC pages (web) or JSON (api) |
 | `module <name> [--with-repository] [--explicit]` | Feature package; wire infers its `module_gen.go` |
 | `controller\|service\|middleware\|adapter <name> -m <module>` | Pieces of a module; attach middleware with `//go:use` |
 | `config <module> --key NAME:type[=default]` | Module settings, read from `Env` |
 | `repository <name> --engine=sqlc\|ent\|gorm` | Repository adapter |
-| `page <path> -p <app>` | `.gox` page |
+| `page <path> -p <app> [--ts]` | `.gox`/`.ts` page |
 | `migration <name> -p <app>` | Up/down SQL files |
 | `graphql <name> -p <app>` | gqlgen schema and TypeScript client types |
 | `wasm-component <name> -p <app>` | TinyGo island |

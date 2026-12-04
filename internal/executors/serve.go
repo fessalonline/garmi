@@ -19,6 +19,7 @@ import (
 
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/gox"
 )
 
 // DevServe runs a web or API app for development (`garmi run serve`):
@@ -33,7 +34,8 @@ import (
 //     restart, "css" after a stylesheet change.
 //   - .gox changes, and changes to .ts templates in pages/, layouts/ and
 //     views/, also re-run the ssr-build executor (manifest, TypeScript
-//     compilation, quicktemplate/templ code generation).
+//     compilation, quicktemplate/templ code generation). An app with
+//     TypeScript templates is compiled once at startup too.
 //   - With TinyGo, islands/<name> are rebuilt into dist/wasm on change.
 //   - Output of every process is streamed with a colored project prefix.
 //
@@ -184,13 +186,22 @@ func (d DevServe) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.
 	go func() {
 		defer wg.Done()
 		ssrTask := &scheduler.Task{Project: t.Project, Name: "ssr", Config: workspace.TaskConfig{Executor: "ssr-build"}, WorkspaceRoot: t.WorkspaceRoot}
-		pollChanges(ctx, dir, []string{"pages/**/*.gox", "layouts/**/*.gox", "pages/**/*.ts", "layouts/**/*.ts", "views/**/*.ts", "!**/*.d.ts", "!**/*.gen.ts"}, poll, func(changed []string) {
-			fmt.Fprintf(log, "changed %s\n", strings.Join(changed, ", "))
+		ssr := func() {
 			if inv, err := (SSRBuild{}).Prepare(ctx, ssrTask); err != nil {
 				fmt.Fprintf(log, "ssr: %v\n", err)
 			} else if err := (SSRBuild{}).Execute(ctx, ssrTask, inv, sub("ssr")); err != nil {
 				fmt.Fprintf(log, "ssr: %v\n", err)
 			}
+		}
+		if hasTypeScript(dir) {
+			// TypeScript pages and templates render from compiled JavaScript:
+			// compile once now, so they work from the first request.
+			ssr()
+			hub.send("reload")
+		}
+		pollChanges(ctx, dir, []string{"pages/**/*.gox", "layouts/**/*.gox", "pages/**/*.ts", "layouts/**/*.ts", "views/**/*.ts", "!**/*.d.ts", "!**/*.gen.ts"}, poll, func(changed []string) {
+			fmt.Fprintf(log, "changed %s\n", strings.Join(changed, ", "))
+			ssr()
 			hub.send("reload")
 		})
 	}()
@@ -429,4 +440,26 @@ func devProxy(appAddr string, hub *hmrHub) http.Handler {
 	mux.Handle(HMRPath, hub)
 	mux.Handle("/", rp)
 	return mux
+}
+
+// hasTypeScript reports whether the web app at dir has .ts templates or
+// `script: ts` pages.
+func hasTypeScript(dir string) bool {
+	if ts, err := tsTemplates(dir, "pages", "layouts", "views"); err == nil && len(ts) > 0 {
+		return true
+	}
+	pages, err := workspace.Glob(dir, []string{"pages/**/*.gox"})
+	if err != nil {
+		return false
+	}
+	for _, f := range pages {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
+		if err != nil {
+			continue
+		}
+		if d, err := gox.Parse(f, src); err == nil && d.Frontmatter.Script == gox.ScriptTS {
+			return true
+		}
+	}
+	return false
 }

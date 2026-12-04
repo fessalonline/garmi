@@ -179,14 +179,14 @@ installed (see [`garmi fmt`](#garmi-fmt)).
 
 | Generator | Flags | Creates |
 |---|---|---|
-| `app <name>` | `--kind api\|web\|lib` (default `api`), `--module-path <path>` | A project under `apps/<name>` (`libs/<name>` for `lib`), added to `go.work`. The default module path is `<workspace>/apps/<name>` or `<workspace>/libs/<name>` |
+| `app <name>` | `--kind api\|web\|lib` (default `api`), `--module-path <path>`, `--ts` | A project under `apps/<name>` (`libs/<name>` for `lib`), added to `go.work`. The default module path is `<workspace>/apps/<name>` or `<workspace>/libs/<name>`. `--ts` (web only) writes `layouts/main.ts` and `pages/index.ts`, TypeScript templates, instead of `.gox` |
 
 #### Features and their pieces
 
 | Generator | Flags | Creates |
 |---|---|---|
 | `module <name>` | `-p`, `--with-repository`, `--explicit` | A feature package whose module `garmi g wire` infers into `module_gen.go`. `--with-repository` adds a sqlc repository and a UnitOfWork-aware service. `--explicit` writes a hand-written `module.go` instead |
-| `resource <name>` | `-p`, `--web <web-app>`, `--explicit` | A wired CRUD feature: MVC pages, forms and views in a web app, or a JSON API in an api app. `--web` (api target only) also generates pages in that web app that call the api. Runs `garmi g wire` itself |
+| `resource <name>` | `-p`, `--web <web-app>`, `--explicit`, `--ts` | A wired CRUD feature: MVC pages, forms and views in a web app, or a JSON API in an api app. `--web` (api target only) also generates pages in that web app that call the api. `--ts` writes the views as `.ts` templates. Runs `garmi g wire` itself, which writes their `props.gen.ts` types |
 | `controller <name>` | `-p`, `-m` | A controller with `//go:route` handlers |
 | `service <name>` | `-p`, `-m` | A service provider |
 | `middleware <name>` | `-p`, `-m`, `--template basic\|guard\|recover` (default `basic`) | A provider with a `Wrap` method. `basic` runs code before and after the handler; `guard` checks a policy port (401/403 or a login redirect); `recover` turns panics into a logged 500. Attach it app-wide with `router.Use(...)` or per controller or route with `//go:use` |
@@ -205,7 +205,7 @@ installed (see [`garmi fmt`](#garmi-fmt)).
 
 | Generator | Flags | Creates |
 |---|---|---|
-| `page <path>` | `-p` | A `.gox` page in a web app |
+| `page <path>` | `-p`, `--ts` | A `.gox` page in a web app, or a `.ts` page with `--ts` |
 | `graphql <name>` | `-p` | A gqlgen schema, resolver, dataloaders, controller and TypeScript client types |
 | `wasm-component <name>` | `-p` | A TinyGo WASM island in `islands/<name>` |
 

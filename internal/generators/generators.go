@@ -98,9 +98,12 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 	if modPath == "" {
 		modPath = PkgName(filepath.Base(ctx.Root)) + "/" + rel
 	}
+	if o.TS && kind != "web" {
+		return nil, fmt.Errorf("--ts writes .ts pages and layouts, which belong to web apps; use --kind=web")
+	}
 	data := map[string]any{
 		"Name": name, "Kind": kind, "GoVersion": GoVersion, "ProjectModule": modPath,
-		"Pkg": PkgName(name), "Title": Pascal(name),
+		"Pkg": PkgName(name), "Title": Pascal(name), "TS": o.TS,
 	}
 	p := &Plan{}
 	if kind == "lib" {
@@ -132,8 +135,8 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 		files = append(files,
 			[2]string{rel + "/site.go", "app/site.go"},
 			[2]string{rel + "/site_test.go", "app/site_test.go"},
-			[2]string{rel + "/layouts/main.gox", "app/layout_main.gox"},
-			[2]string{rel + "/pages/index.gox", "app/page_index.gox"},
+			[2]string{rel + "/layouts/main" + tmplExt(o.TS), "app/layout_main" + tmplExt(o.TS)},
+			[2]string{rel + "/pages/index" + tmplExt(o.TS), "app/page_index" + tmplExt(o.TS)},
 			[2]string{rel + "/views/.keep", "app/views_keep"},
 		)
 	}
@@ -147,6 +150,13 @@ func genApp(ctx *Context, o Options) (*Plan, error) {
 		return nil, fmt.Errorf("reading go.work: %w", err)
 	}
 	p.update(workspace.GoWorkFile, AddGoWorkUse(work, rel))
+	if o.TS {
+		p.After = append(p.After, AfterStep{
+			Describe: "garmi g wire -p " + name,
+			Run:      func(c *Context) (*Plan, error) { return genWire(c, Options{Project: name}) },
+		})
+		p.Notes = append(p.Notes, fmt.Sprintf("the .ts templates compile with the native TypeScript 7.1 compiler: `garmi run ssr %s` (the first run builds it with Go)", name))
+	}
 	if !usesGarmiCheckout(ctx) {
 		p.Notes = append(p.Notes, fmt.Sprintf("%s imports %s: run `cd %s && go get %s@latest` before building, or use a workspace created with --garmi-path", rel, GarmiModule, rel, GarmiModule))
 	}
@@ -460,7 +470,11 @@ func genPage(ctx *Context, o Options) (*Plan, error) {
 	if !exists(ctx.Root, proj.Rel+"/pages") {
 		return nil, fmt.Errorf("project %s has no pages/ directory; pages belong to web apps (`garmi g app <name> --kind web`)", proj.Name)
 	}
-	file := o.Name + ".gox"
+	file := o.Name + tmplExt(o.TS)
+	other := o.Name + tmplExt(!o.TS)
+	if exists(ctx.Root, proj.Rel+"/pages/"+other) {
+		return nil, fmt.Errorf("pages/%s already serves this route", other)
+	}
 	route := "/" + o.Name
 	for _, seg := range strings.Split(o.Name, "/") {
 		if strings.HasPrefix(seg, "[") {
@@ -472,8 +486,19 @@ func genPage(ctx *Context, o Options) (*Plan, error) {
 		route = "/"
 	}
 	p := &Plan{}
-	if err := p.render(proj.Rel+"/pages/"+file, "page/page.gox", map[string]any{"File": file, "Route": route}); err != nil {
+	propsImport := "./props.gen"
+	if n := strings.Count(o.Name, "/"); n > 0 {
+		propsImport = strings.Repeat("../", n) + "props.gen"
+	}
+	if err := p.render(proj.Rel+"/pages/"+file, "page/page"+tmplExt(o.TS), map[string]any{"File": file, "Route": route, "PropsImport": propsImport}); err != nil {
 		return nil, err
+	}
+	if o.TS {
+		app := proj.Name
+		p.After = append(p.After, AfterStep{
+			Describe: "garmi g wire -p " + app,
+			Run:      func(c *Context) (*Plan, error) { return genWire(c, Options{Project: app}) },
+		})
 	}
 	return p, nil
 }
@@ -507,4 +532,13 @@ func sortOps(p *Plan) {
 			p.Ops[j], p.Ops[j-1] = p.Ops[j-1], p.Ops[j]
 		}
 	}
+}
+
+// tmplExt is the extension of a page, view or layout: .ts with --ts
+// (ADR 0008), .gox otherwise.
+func tmplExt(ts bool) string {
+	if ts {
+		return ".ts"
+	}
+	return ".gox"
 }
