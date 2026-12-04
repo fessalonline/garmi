@@ -14,6 +14,7 @@ Architectural changes need an accepted ADR before implementation (see
 | [0006](0006-middleware-config-and-adapter-generators.md) | Middleware, configuration and adapter generators | Accepted |
 | [0007](0007-convention-inferred-modules-and-page-defaults.md) | Convention-inferred modules, generated constructors and page defaults | Accepted |
 | [0008](0008-typescript-templates-on-the-native-compiler.md) | TypeScript templates on the native TypeScript 7.1 compiler, without Node.js | Accepted |
+| [0009](0009-standard-library-first.md) | Standard library first: fewer third-party dependencies | Accepted |
 
 ## Writing a new ADR
 
