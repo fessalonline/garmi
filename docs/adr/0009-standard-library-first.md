@@ -94,7 +94,7 @@ Tracked in [`docs/dependencies.md`](../dependencies.md#remaining-steps), on the
 | 1 | fx, gomock and the `go.mod` `tool` block | Done (618218d) |
 | 2 | `internal/testkit` replaces testify | Done (8a2ebf1) |
 | 3 | Command layer on `flag` replaces cobra | Done |
-| 4 | `pkg/yaml` replaces yaml.v3 | To do |
+| 4 | `pkg/yaml` replaces yaml.v3 | Done |
 | 5 | Built-in restart loop replaces Air | To do |
 | 6 | `.gox` on `html/template`; quicktemplate and templ removed | To do |
 | 7 | Documentation for steps 3–6 | To do |

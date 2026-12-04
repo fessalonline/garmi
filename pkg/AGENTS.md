@@ -16,4 +16,7 @@ breaking change.
 - `observe`: logging through `log/slog`. No `fmt.Println` in library code.
 - `config`: settings come from a `Source` through a `Reader`. No struct tags, no reflection, and
   `Secret` values never print.
+- `yaml`: the YAML subset Garmi's files use (ADR 0009), with line and column on every node and
+  error. Unsupported YAML (anchors, tags, block scalars, multiple documents) is an error, never
+  a silent fallback.
 - Every exported identifier has a doc comment, and sentinel errors are exported `Err…` variables.

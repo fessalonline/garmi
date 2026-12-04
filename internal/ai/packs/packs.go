@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 //go:embed all:garmi-core all:garmi-backend all:garmi-frontend all:garmi-devops all:garmi-ts-templates all:garmi-mobile agents rules

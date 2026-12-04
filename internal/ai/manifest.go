@@ -12,9 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/fessalonline/garmi/internal/ai/packs"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 // ManifestFile is the canonical manifest's file name.
@@ -76,9 +75,7 @@ func LoadManifest(root string) (*Manifest, error) {
 		return nil, err
 	}
 	var m Manifest
-	dec := yaml.NewDecoder(bytes.NewReader(b))
-	dec.KnownFields(true)
-	if err := dec.Decode(&m); err != nil {
+	if err := yaml.UnmarshalStrict(b, &m); err != nil {
 		return nil, fmt.Errorf("%s: %w", ManifestFile, err)
 	}
 	if err := m.Validate(); err != nil {
@@ -138,10 +135,10 @@ func (m *Manifest) Has(t string) bool { return slices.Contains(m.Targets, t) }
 func (m *Manifest) Save(root string) error {
 	var b bytes.Buffer
 	b.WriteString("# Canonical AI integration manifest. `garmi ai sync` renders it into each tool's\n# native layout; edit this file (or use `garmi ai add|remove`), not the generated files.\n")
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(m); err != nil {
+	out, err := yaml.Marshal(m)
+	if err != nil {
 		return err
 	}
+	b.Write(out)
 	return os.WriteFile(filepath.Join(root, ManifestFile), b.Bytes(), 0o644)
 }

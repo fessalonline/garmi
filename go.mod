@@ -6,7 +6,6 @@ require (
 	github.com/dop251/goja v0.0.0-20261202220427-71e94f4462ff
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/open2b/scriggo v0.62.0
-	gopkg.in/yaml.v3 v3.0.1
 )
 
 require (

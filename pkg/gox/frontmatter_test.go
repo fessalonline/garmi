@@ -74,3 +74,8 @@ func TestFrontmatterErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontmatterSyntaxErrorPosition(t *testing.T) {
+	_, _, _, err := ParseFrontmatter("a.gox", []byte("---\nssr: true\nlayout: &x main\n---\n"))
+	assert.ErrorContains(t, err, "a.gox:3:9: invalid frontmatter YAML: anchors (&) are not supported")
+}

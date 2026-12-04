@@ -3,10 +3,8 @@
 package workspace
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"runtime"
@@ -15,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 // File names.
@@ -277,10 +275,5 @@ func mergeSorted(lists ...[]string) []string {
 }
 
 func strictUnmarshal(data []byte, v any) error {
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(v); err != nil && !errors.Is(err, io.EOF) {
-		return err
-	}
-	return nil
+	return yaml.UnmarshalStrict(data, v)
 }

@@ -1,16 +1,16 @@
 package generators
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/fessalonline/garmi/internal/graphqlts"
 	"github.com/fessalonline/garmi/internal/workspace"
 	"github.com/fessalonline/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 // GqlgenVersion is the gqlgen module version generated GraphQL code needs.
@@ -21,44 +21,69 @@ func init() {
 	register(Generator{Name: "wasm-component", Short: "Create a TinyGo WASM island (islands/<name>) for interactive pages", Run: genWasmComponent})
 }
 
-// ensureTask adds `name: <body>` to the tasks of project.yaml when missing.
+// ensureTask adds `name: {}` to the tasks of project.yaml when missing. It inserts a line of
+// text, so the file's comments and layout are kept.
 func ensureTask(ctx *Context, p *Plan, proj *workspace.Project, name string) error {
 	file := proj.Rel + "/" + workspace.ProjectFile
 	src, err := readFile(ctx.Root, file)
 	if err != nil {
 		return err
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(src, &doc); err != nil || len(doc.Content) == 0 {
-		return fmt.Errorf("%s: cannot parse: %v", file, err)
+	out, err := addTask(src, name)
+	if err != nil {
+		return fmt.Errorf("%s: %w", file, err)
 	}
-	root := doc.Content[0]
-	var tasks *yaml.Node
+	if out != nil {
+		p.update(file, out)
+	}
+	return nil
+}
+
+// addTask returns src with `name: {}` added under tasks, or nil when the task exists.
+func addTask(src []byte, name string) ([]byte, error) {
+	root, err := yaml.Parse(src)
+	if err != nil {
+		return nil, err
+	}
+	if root == nil || root.Kind != yaml.MappingNode {
+		return nil, errors.New("project.yaml must be a mapping")
+	}
+	var key, tasks *yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value == "tasks" {
-			tasks = root.Content[i+1]
+			key, tasks = root.Content[i], root.Content[i+1]
 		}
 	}
-	if tasks == nil {
-		tasks = &yaml.Node{Kind: yaml.MappingNode}
-		root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "tasks"}, tasks)
+	text := strings.ReplaceAll(string(src), "\r\n", "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
 	}
-	for i := 0; i < len(tasks.Content); i += 2 {
-		if tasks.Content[i].Value == name {
-			return nil
+	lines := strings.SplitAfter(text, "\n")
+	lines = lines[:len(lines)-1] // the empty string after the final newline
+	entry := name + ": {}\n"
+	switch {
+	case tasks == nil:
+		return []byte(text + "tasks:\n  " + entry), nil
+	case tasks.Kind == yaml.MappingNode && tasks.Style != yaml.FlowStyle && len(tasks.Content) > 0:
+		for i := 0; i < len(tasks.Content); i += 2 {
+			if tasks.Content[i].Value == name {
+				return nil, nil
+			}
 		}
+		line := strings.Repeat(" ", tasks.Content[0].Column-1) + entry
+		lines = slices.Insert(lines, tasks.EndLine, line)
+	case tasks.Tag == yaml.NullTag || (tasks.Kind == yaml.MappingNode && len(tasks.Content) == 0):
+		// "tasks:" or "tasks: {}": replace the line with a block mapping.
+		lines[key.Line-1] = "tasks:\n  " + entry
+	default:
+		for i := 0; i+1 < len(tasks.Content); i += 2 {
+			if tasks.Content[i].Value == name {
+				return nil, nil
+			}
+		}
+		return nil, fmt.Errorf("line %d: add `%s: {}` to tasks by hand; garmi edits only block-style tasks", key.Line, name)
 	}
-	tasks.Style = 0
-	tasks.Content = append(tasks.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: name},
-		&yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle})
-	var b bytes.Buffer
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return err
-	}
-	p.update(file, b.Bytes())
-	return nil
+	return []byte(strings.Join(lines, "")), nil
 }
 
 // --- graphql ----------------------------------------------------------------------

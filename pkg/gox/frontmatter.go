@@ -9,11 +9,12 @@ package gox
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 // Script is the scripting language of a page.
@@ -148,14 +149,18 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter, keys map[string
 	if len(bytes.TrimSpace(src)) == 0 {
 		return nil
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(src, &doc); err != nil {
-		return &Error{File: file, Line: 2, Msg: "invalid frontmatter YAML: " + err.Error(), Err: err}
+	root, err := yaml.Parse(src)
+	if err != nil {
+		e := &Error{File: file, Line: 2, Msg: "invalid frontmatter YAML: " + err.Error(), Err: err}
+		var ye *yaml.Error
+		if errors.As(err, &ye) {
+			e.Line, e.Col, e.Msg = ye.Line+1, ye.Column, "invalid frontmatter YAML: "+ye.Msg
+		}
+		return e
 	}
-	if len(doc.Content) == 0 {
+	if root == nil {
 		return nil
 	}
-	root := doc.Content[0]
 	at := func(n *yaml.Node, format string, args ...any) error {
 		return &Error{File: file, Line: n.Line + 1, Col: n.Column, Msg: fmt.Sprintf(format, args...)}
 	}
@@ -186,7 +191,7 @@ func decodeFrontmatter(file string, src []byte, fm *Frontmatter, keys map[string
 			fm.Engine = EngineName(s)
 		case "ssr":
 			var b bool
-			if v.Kind != yaml.ScalarNode || v.Decode(&b) != nil || v.Tag != "!!bool" {
+			if v.Kind != yaml.ScalarNode || v.Decode(&b) != nil || v.Tag != yaml.BoolTag {
 				return at(v, "ssr must be a boolean")
 			}
 			fm.SSR = b

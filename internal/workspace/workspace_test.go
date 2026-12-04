@@ -95,7 +95,7 @@ func TestLoadErrors(t *testing.T) {
 		}, `project name "a" is used by both`},
 		"unknown field": {map[string]string{
 			"garmi.yaml": baseConfig, "apps/a/project.yaml": "name: a\ntargets: {}\n",
-		}, "field targets not found"},
+		}, `line 2, column 1: unknown field "targets"`},
 		"bad name": {map[string]string{
 			"garmi.yaml": baseConfig, "apps/a/project.yaml": "name: A_b\n",
 		}, "name must match"},

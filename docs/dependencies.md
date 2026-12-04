@@ -8,7 +8,7 @@ issue and, if it changes the architecture, an ADR. Then it is added to this file
 change.
 
 ADR 0009 is implemented step by step. This file shows the state of the
-`adr-0009-steps-3-7` branch: steps 1 to 3 are done, and steps 4 to 7 remain (see
+`adr-0009-steps-3-7` branch: steps 1 to 4 are done, and steps 5 to 7 remain (see
 [Remaining steps](#remaining-steps)).
 
 ## Go modules Garmi imports
@@ -18,7 +18,6 @@ ADR 0009 is implemented step by step. This file shows the state of the
 | `github.com/dop251/goja` | Running TypeScript templates (`.ts` and `script: ts` pages) | `pkg/gox` (`goja.go`, `tstemplate.go`) | The standard library has no JavaScript engine | Kept |
 | `github.com/modelcontextprotocol/go-sdk` | The MCP server, `garmi ai mcp` | `internal/ai/mcp` | MCP compliance (protocol versions, sessions, schemas) is best left to the reference SDK | Kept |
 | `github.com/open2b/scriggo` | The default `.gox` engine | `pkg/gox/scriggo.go`, `pkg/mvc` | `html/template` replaces it | To be replaced (step 6) |
-| `gopkg.in/yaml.v3` | `garmi.yaml`, `project.yaml`, `garmi-ai.yaml`, `.gox` frontmatter | `internal/workspace`, `internal/ai`, `pkg/gox`, `internal/generators`, `internal/executors` | A small YAML-subset parser in `pkg/yaml` | To be replaced (step 4) |
 
 Their own dependencies (`golang.org/x/sys`, `golang.org/x/text`, `github.com/google/jsonschema-go`
 and others) are listed as indirect in `go.mod`. `go mod graph` shows which module needs each.
@@ -56,18 +55,13 @@ generated tests use only the `testing` package. Two optional generators bring in
 | The `tool` block in `go.mod` (gqlgen, qtc, templ) | The pins in `internal/executors/tools.go`; `go.mod` lost 32 lines | 1 (618218d) |
 | `github.com/stretchr/testify` | `internal/testkit/assert` and `internal/testkit/require`: the 29 assertions Garmi's tests use, with the same names | 2 (8a2ebf1) |
 | `github.com/spf13/cobra` (with `pflag`, `mousetrap`) | `internal/cli/command` on `flag`: subcommands and aliases, flags before or after arguments, `-x` shorthands, persistent and required flags, argument checks, generated help and "did you mean" suggestions. `garmi completion` is dropped | 3 |
+| `gopkg.in/yaml.v3` | `pkg/yaml`, a YAML subset with line and column on every node and error: block and flow mappings and sequences, plain and quoted scalars, comments; strict decoding (unknown and duplicate keys are errors), `UnmarshalYAML`, and `Marshal`, whose `garmi-ai.yaml` output matches yaml.v3's byte for byte. Anchors, aliases, tags, block scalars, multi-line scalars and multiple documents are errors. `garmi g graphql` and `g wasm-component` now add their task to `project.yaml` as one inserted line, keeping comments | 4 |
 
 ## Remaining steps
 
 These are the remaining steps of [ADR 0009](adr/0009-standard-library-first.md), one signed-off
 commit each.
 
-4. **`pkg/yaml` in place of yaml.v3.** A YAML-subset parser with line and column in every error.
-   - It handles block and flow mappings and lists, quoted and plain scalars, and comments.
-   - It decodes into tagged structs strictly (unknown keys are errors) and encodes
-     `garmi-ai.yaml`.
-   - Anchors, aliases, tags, multi-line block scalars and multiple documents are rejected with a
-     clear error.
 5. **A built-in restart loop in `garmi run serve` in place of Air.**
    - It builds with `go build`, runs the app, watches `.go` and `.sql` files with the existing
      poller, rebuilds on a change, and restarts the app.

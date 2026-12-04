@@ -7,11 +7,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/fessalonline/garmi/internal/graphqlts"
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/yaml"
 )
 
 // GraphQLGen runs `gqlgen generate` in the project (gqlgen from PATH, or the
