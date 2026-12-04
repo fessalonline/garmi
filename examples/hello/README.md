@@ -6,7 +6,8 @@ To run it, install the CLI from the repository root (`go install ./cmd/garmi`, w
 
 This workspace was generated with the `garmi` CLI and then edited by hand in a few places:
 `apps/api/greetings/service.go` (and its test) now use `libs/shared`, `apps/api/project.yaml`
-declares that dependency, and `apps/web/pages/stats.gox` is a hand-written `script: ts` page.
+declares that dependency, `apps/web/pages/stats.gox` is a hand-written `script: ts` page, and
+`apps/web/pages/hello-ts.ts` is a hand-written `.ts` template.
 For the mobile target, `apps/web/site.go` puts `shared.Tagline()` into the page data (so
 `apps/web/project.yaml` depends on `shared`), and `pages/index.gox` and `pages/about.gox` list
 `platforms: [web, ios, android]`. The two composition roots (`apps/*/cmd/*/main.go` and
@@ -61,6 +62,10 @@ folders are the native shells.
 `apps/web/dist/ssr/ts`, both with the native TypeScript 7.1 compiler, which the first run builds
 with Go (no Node.js). Until then, `/stats`
 returns an error that says what to run, and the other pages work.
+
+`/hello-ts` is a `.ts` template (`apps/web/pages/hello-ts.ts`) inside the `.gox` main layout. Its
+props are typed by `apps/web/pages/props.gen.ts`, which `garmi g wire -p web` generates from
+`Globals` in `site.go`; `garmi run ssr` compiles it like `/stats`.
 
 `/orders` on the web app is an MVC resource whose pages call the api's JSON `/orders`. To use it,
 run the api with a database (`garmi run serve api`, on :8081) next to `garmi run serve web`.

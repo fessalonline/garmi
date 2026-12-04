@@ -831,6 +831,7 @@ not converted. The output always compiles and wires (`garmi g wire`).
 | sqlc default | Compile-time SQL checking without reflection; ORMs remain opt-in for prototyping or graph-heavy domains |
 | No `BaseRepository[T]` | Generic repositories in Java/.NET codebases accumulate leaky abstractions; Go proverb on copying vs dependency |
 | `.gox` single-file pages | Vue SFC co-location; Next.js file-system routing |
+| `.ts` templates typed from Go, on the native compiler (ADR 0008) | tRPC/OpenAPI codegen showed types generated from the server beat hand-kept client types; TypeScript's Go port removes the Node.js toolchain that a Go-first framework should not need |
 | Islands over SPA hydration | Next.js/Astro experience: full hydration is the dominant cost of SSR frameworks |
 | `go.work` as source of truth | Nx's `project.json` duplication of package-manager data drifts; Garmi reads Go's own file |
 | Content-addressed cache + `cache verify` | Nx/Bazel caches are only as good as task hermeticity; verification makes defects visible |

@@ -26,5 +26,6 @@ platforms: [web]
 - Scriggo (default) escapes contextually. quicktemplate/templ pages are code-generated:
   run `garmi run ssr`; page `x-y.gox` becomes `XY(p XYProps)` and you write `XYProps`.
 - Check: `garmi run typecheck` (parse + Scriggo syntax) and `garmi run ssr`.
-- `script: ts` pages are opt-in and slower; see the garmi-ts-pages skill if installed.
+- `script: ts` pages and `.ts` templates are opt-in and slower; see the garmi-ts-pages and
+  garmi-ts-views skills if installed.
   Never use them on performance-sensitive pages.
