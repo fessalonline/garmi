@@ -4,22 +4,21 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newAffectedCommand(g *globals) *cobra.Command {
+func newAffectedCommand(g *globals) *command.Command {
 	var base string
 	var explain, asJSON bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "affected",
 		Short: "List projects affected by changes since a base ref",
 		Long: `Affected diffs the working tree against the merge base of --base and HEAD
 (including untracked files), maps changed files to their owning projects, and
 adds every transitive dependent. --explain prints why each project was selected.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, gr, err := g.loadGraph()
 			if err != nil {
 				return err

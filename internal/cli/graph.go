@@ -4,21 +4,20 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newGraphCommand(g *globals) *cobra.Command {
+func newGraphCommand(g *globals) *command.Command {
 	var dot, asJSON, validate bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "graph",
 		Short: "Show or validate the project dependency graph",
 		Long: `Graph prints the project graph declared in project.yaml files (ASCII by
 default). --validate additionally analyzes go list, go mod graph and package.json
 dependencies and fails on cycles or on edges missing from project.yaml.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err
@@ -50,11 +49,11 @@ dependencies and fails on cycles or on edges missing from project.yaml.`,
 		if rev {
 			use, short = "rdeps <project>", "List the projects that transitively depend on a project"
 		}
-		cmd.AddCommand(&cobra.Command{
+		cmd.AddCommand(&command.Command{
 			Use:   use,
 			Short: short,
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
+			Args:  command.ExactArgs(1),
+			RunE: func(cmd *command.Command, args []string) error {
 				ws, gr, err := g.loadGraph()
 				if err != nil {
 					return err
@@ -76,7 +75,7 @@ dependencies and fails on cycles or on edges missing from project.yaml.`,
 	return cmd
 }
 
-func printGraph(cmd *cobra.Command, gr *workspace.Graph, dot, asJSON bool) error {
+func printGraph(cmd *command.Command, gr *workspace.Graph, dot, asJSON bool) error {
 	switch {
 	case dot:
 		fmt.Fprint(out(cmd), gr.DOT())

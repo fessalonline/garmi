@@ -143,7 +143,6 @@ this section.
 | [`garmi ai`](#garmi-ai) | Set up AI coding tools and serve MCP |
 | [`garmi mobile`](#garmi-mobile) | Build, preview and run iOS and Android apps |
 | [`garmi version`](#garmi-version) | Print version and build information |
-| `garmi completion <shell>` | Print a shell completion script (`bash`, `zsh`, `fish`, `powershell`) |
 
 ### `garmi new`
 

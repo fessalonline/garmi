@@ -8,18 +8,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newRunCommand(g *globals) *cobra.Command {
+func newRunCommand(g *globals) *command.Command {
 	var skipCache, watch, affected, noTypecheck bool
 	var parallel int
 	var base string
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "run <task> [project...]",
 		Short: "Run a task (build, test, ssr, graphql, typecheck, serve, ...) across projects",
 		Long: `Run executes a task in every project that declares it in project.yaml (or only
@@ -29,8 +28,8 @@ runtime.NumCPU() parallelism and the content-addressed cache.`,
   garmi run test api --skip-cache
   garmi run test --watch
   garmi run build --affected --base main`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: command.MinimumNArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			ws, gr, err := g.loadGraph()
 			if err != nil {
 				return err
@@ -91,7 +90,7 @@ runtime.NumCPU() parallelism and the content-addressed cache.`,
 	return cmd
 }
 
-func newScheduler(g *globals, ws *workspace.Workspace, cmd *cobra.Command, parallel int, skipCache bool) *scheduler.Scheduler {
+func newScheduler(g *globals, ws *workspace.Workspace, cmd *command.Command, parallel int, skipCache bool) *scheduler.Scheduler {
 	if parallel <= 0 {
 		parallel = ws.Config.Parallel.Workers()
 	}
@@ -107,7 +106,7 @@ func newScheduler(g *globals, ws *workspace.Workspace, cmd *cobra.Command, paral
 	}
 }
 
-func runOnce(cmd *cobra.Command, ws *workspace.Workspace, s *scheduler.Scheduler, plan *scheduler.Plan, g *globals) error {
+func runOnce(cmd *command.Command, ws *workspace.Workspace, s *scheduler.Scheduler, plan *scheduler.Plan, g *globals) error {
 	start := time.Now()
 	sum, err := s.Run(cmd.Context(), plan)
 	if err != nil {

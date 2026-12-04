@@ -5,16 +5,15 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newFmtCommand(g *globals) *cobra.Command {
+func newFmtCommand(g *globals) *command.Command {
 	var project string
 	var check bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "fmt",
 		Short: "Format Go files and fix their imports with goimports",
 		Long: `Fmt runs goimports, a pinned tool (` + executors.ToolGoimports.Describe() + `), on every Go
@@ -22,8 +21,8 @@ project of the workspace, or on one with --project. It skips vendor, testdata,
 dist, node_modules and directories starting with "." or "_". goimports is run
 from PATH, or installed into the user cache on first use. With --check, fmt
 lists the files that would change and fails, without writing.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err

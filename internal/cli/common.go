@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
@@ -46,7 +45,7 @@ func (g *globals) cacheDir(ws *workspace.Workspace) string {
 	return d
 }
 
-func out(cmd *cobra.Command) io.Writer { return cmd.OutOrStdout() }
+func out(cmd *command.Command) io.Writer { return cmd.OutOrStdout() }
 
 // exitError carries a non-zero exit without extra printing.
 type exitError struct {

@@ -8,7 +8,7 @@ issue and, if it changes the architecture, an ADR. Then it is added to this file
 change.
 
 ADR 0009 is implemented step by step. This file shows the state of the
-`adr-0009-stdlib-first` branch: steps 1 and 2 are done, and steps 3 to 7 remain (see
+`adr-0009-steps-3-7` branch: steps 1 to 3 are done, and steps 4 to 7 remain (see
 [Remaining steps](#remaining-steps)).
 
 ## Go modules Garmi imports
@@ -18,7 +18,6 @@ ADR 0009 is implemented step by step. This file shows the state of the
 | `github.com/dop251/goja` | Running TypeScript templates (`.ts` and `script: ts` pages) | `pkg/gox` (`goja.go`, `tstemplate.go`) | The standard library has no JavaScript engine | Kept |
 | `github.com/modelcontextprotocol/go-sdk` | The MCP server, `garmi ai mcp` | `internal/ai/mcp` | MCP compliance (protocol versions, sessions, schemas) is best left to the reference SDK | Kept |
 | `github.com/open2b/scriggo` | The default `.gox` engine | `pkg/gox/scriggo.go`, `pkg/mvc` | `html/template` replaces it | To be replaced (step 6) |
-| `github.com/spf13/cobra` (with `pflag`, `mousetrap`) | The `garmi` command tree | `internal/cli` | `flag` plus a small command layer | To be replaced (step 3) |
 | `gopkg.in/yaml.v3` | `garmi.yaml`, `project.yaml`, `garmi-ai.yaml`, `.gox` frontmatter | `internal/workspace`, `internal/ai`, `pkg/gox`, `internal/generators`, `internal/executors` | A small YAML-subset parser in `pkg/yaml` | To be replaced (step 4) |
 
 Their own dependencies (`golang.org/x/sys`, `golang.org/x/text`, `github.com/google/jsonschema-go`
@@ -56,18 +55,13 @@ generated tests use only the `testing` package. Two optional generators bring in
 | `go.uber.org/mock` | A hand-written `schedulertest.FakeExecutor` | 1 (618218d) |
 | The `tool` block in `go.mod` (gqlgen, qtc, templ) | The pins in `internal/executors/tools.go`; `go.mod` lost 32 lines | 1 (618218d) |
 | `github.com/stretchr/testify` | `internal/testkit/assert` and `internal/testkit/require`: the 29 assertions Garmi's tests use, with the same names | 2 (8a2ebf1) |
+| `github.com/spf13/cobra` (with `pflag`, `mousetrap`) | `internal/cli/command` on `flag`: subcommands and aliases, flags before or after arguments, `-x` shorthands, persistent and required flags, argument checks, generated help and "did you mean" suggestions. `garmi completion` is dropped | 3 |
 
 ## Remaining steps
 
 These are the remaining steps of [ADR 0009](adr/0009-standard-library-first.md), one signed-off
 commit each.
 
-3. **Command layer on `flag` in place of cobra.** `internal/cli/command` has a cobra-shaped API
-   (`Command`, `Use`, `Short`, `Long`, `Args`, `RunE`, `Flags()`, `PersistentFlags()`), so the
-   command files change little.
-   - Flags may come before or after arguments, `--` ends them, and `-x` shorthands work.
-   - It generates help and checks arguments.
-   - `garmi completion` is dropped.
 4. **`pkg/yaml` in place of yaml.v3.** A YAML-subset parser with line and column in every error.
    - It handles block and flow mappings and lists, quoted and plain scalars, and comments.
    - It decodes into tagged structs strictly (unknown keys are errors) and encodes

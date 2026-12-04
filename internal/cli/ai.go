@@ -7,17 +7,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/spf13/cobra"
-
 	"github.com/fessalonline/garmi/internal/ai"
 	"github.com/fessalonline/garmi/internal/ai/adapters"
 	"github.com/fessalonline/garmi/internal/ai/mcp"
 	"github.com/fessalonline/garmi/internal/ai/packs"
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newAICommand(g *globals) *cobra.Command {
-	cmd := &cobra.Command{
+func newAICommand(g *globals) *command.Command {
+	cmd := &command.Command{
 		Use:   "ai",
 		Short: "Provision AI coding tools (Claude Code, Cursor, Copilot, Codex) and serve MCP",
 		Long: `garmi-ai.yaml is the canonical manifest. ` + "`garmi ai sync`" + ` renders its packs, agents,
@@ -31,7 +30,7 @@ garmi-ai.lock; generated files must not be edited by hand.`,
 
 func (g *globals) root() (string, error) { return workspace.Find(g.dir) }
 
-func printReport(cmd *cobra.Command, r *ai.Report, verb string, applied bool) {
+func printReport(cmd *command.Command, r *ai.Report, verb string, applied bool) {
 	w := out(cmd)
 	for _, c := range r.Changes {
 		if c.State == ai.StateOK {
@@ -57,7 +56,7 @@ func printReport(cmd *cobra.Command, r *ai.Report, verb string, applied bool) {
 }
 
 // provision writes the manifest (if given) and syncs.
-func provision(cmd *cobra.Command, root string, m *ai.Manifest, force bool) error {
+func provision(cmd *command.Command, root string, m *ai.Manifest, force bool) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
@@ -72,16 +71,16 @@ func provision(cmd *cobra.Command, root string, m *ai.Manifest, force bool) erro
 	return nil
 }
 
-func newAIInit(g *globals) *cobra.Command {
+func newAIInit(g *globals) *command.Command {
 	var targets, packList string
 	var force bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "init",
 		Short: "Create or update garmi-ai.yaml and write every target's files",
 		Example: `  garmi ai init --targets=claude,cursor,copilot,codex
   garmi ai init --targets=claude --packs=garmi-core,garmi-ts-templates`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err
@@ -108,13 +107,13 @@ func newAIInit(g *globals) *cobra.Command {
 	return cmd
 }
 
-func newAISync(g *globals) *cobra.Command {
+func newAISync(g *globals) *command.Command {
 	var check, force bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "sync",
 		Short: "Render garmi-ai.yaml into each target's files (--check: fail on drift, for CI)",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err
@@ -148,17 +147,17 @@ func newAISync(g *globals) *cobra.Command {
 	return cmd
 }
 
-func newAIAddRemove(g *globals, add bool) *cobra.Command {
+func newAIAddRemove(g *globals, add bool) *command.Command {
 	use, short := "add <pack>...", "Add skill packs to garmi-ai.yaml and sync"
 	if !add {
 		use, short = "remove <pack>...", "Remove skill packs from garmi-ai.yaml and sync"
 	}
-	return &cobra.Command{
+	return &command.Command{
 		Use:   use,
 		Short: short,
 		Long:  short + ". Packs: " + strings.Join(packs.Names(), ", ") + ".",
-		Args:  cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  command.MinimumNArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err
@@ -183,12 +182,12 @@ func newAIAddRemove(g *globals, add bool) *cobra.Command {
 	}
 }
 
-func newAIStatus(g *globals) *cobra.Command {
-	return &cobra.Command{
+func newAIStatus(g *globals) *command.Command {
+	return &command.Command{
 		Use:   "status",
 		Short: "Show targets, packs, agents, MCP transport and drift",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err
@@ -224,12 +223,12 @@ func newAIStatus(g *globals) *cobra.Command {
 	}
 }
 
-func newAIDoctor(g *globals) *cobra.Command {
-	return &cobra.Command{
+func newAIDoctor(g *globals) *command.Command {
+	return &command.Command{
 		Use:   "doctor",
 		Short: "Validate the manifest, skill and agent frontmatter, MCP configuration and drift",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err
@@ -253,16 +252,16 @@ func newAIDoctor(g *globals) *cobra.Command {
 	}
 }
 
-func newAIMCP(g *globals) *cobra.Command {
+func newAIMCP(g *globals) *command.Command {
 	var httpAddr string
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "mcp",
 		Short: "Run the Garmi MCP server (stdio by default; --http to listen)",
 		Long: `Serves workspace_graph, affected_projects, task_runner (declared tasks only),
 cache_status, generator_invoke, typecheck_gox and resolve_types. The transport is
 garmi-ai.yaml's mcp.transport unless --http is given.`,
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			root, err := g.root()
 			if err != nil {
 				return err

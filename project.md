@@ -33,7 +33,7 @@ compiled Go, all explicit."*
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│  garmi CLI (Cobra)                                                       │
+│  garmi CLI (stdlib)                                                      │
 │  new · generate · run · affected · graph · lint · cache · doctor · ai    │
 │  mobile · list · plugins (garmi-* binaries over versioned JSON/stdio)    │
 ├──────────────────────────────────────────────────────────────────────────┤

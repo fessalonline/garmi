@@ -14,7 +14,8 @@ func TestRootHelpListsCommands(t *testing.T) {
 	cmd.SetArgs([]string{"--help"})
 	require.NoError(t, cmd.Execute())
 	assert.Contains(t, out.String(), "version")
-	assert.Contains(t, out.String(), "completion")
+	assert.Contains(t, out.String(), "generate")
+	assert.NotContains(t, out.String(), "completion")
 }
 
 func TestVersionCommand(t *testing.T) {

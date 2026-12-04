@@ -7,16 +7,16 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/spf13/cobra"
+	"github.com/fessalonline/garmi/internal/cli/command"
 )
 
-func newListCommand(g *globals) *cobra.Command {
+func newListCommand(g *globals) *command.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "list",
 		Short: "List projects with their tasks and dependencies",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err

@@ -1,6 +1,6 @@
 # AGENTS.md: internal/ (the garmi CLI)
 
-- `cli/`: Cobra commands. `workspace/`: `garmi.yaml`, `project.yaml`, the graph and `affected`.
+- `cli/`: the command tree (`cli/command` is the flag-based command layer). `workspace/`: `garmi.yaml`, `project.yaml`, the graph and `affected`.
   `scheduler/`: the task DAG and the content-addressed cache.
 - `executors/`: each one checks its toolchain first and returns a named `Err…NotAvailable` or
   `Err…NotInstalled` error with an install hint. Never fake output. Build outputs must be

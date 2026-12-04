@@ -12,8 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/doctor"
 	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/generators"
@@ -21,8 +20,8 @@ import (
 	"github.com/fessalonline/garmi/internal/workspace"
 )
 
-func newMobileCommand(g *globals) *cobra.Command {
-	cmd := &cobra.Command{
+func newMobileCommand(g *globals) *command.Command {
+	cmd := &command.Command{
 		Use:   "mobile",
 		Short: "Create, build, preview and run iOS/Android apps that share .gox pages and modules",
 		Long: `Mobile apps are Go: the same .gox pages and feature modules as the web app,
@@ -33,15 +32,15 @@ WebView (the iOS and Android shells in the app's ios/ and android/ folders).`,
 	return cmd
 }
 
-func newMobileInit(g *globals) *cobra.Command {
+func newMobileInit(g *globals) *command.Command {
 	var o generators.Options
 	var dryRun bool
-	c := &cobra.Command{
+	c := &command.Command{
 		Use:     "init <name>",
 		Short:   "Create a mobile app (same as `garmi g mobile-app`)",
 		Example: "  garmi mobile init shop --web web --app-id com.acme.shop",
-		Args:    cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:    command.ExactArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err
@@ -100,7 +99,7 @@ func hasMobileTask(p *workspace.Project) bool {
 	return false
 }
 
-func platformFlag(c *cobra.Command, p *string) {
+func platformFlag(c *command.Command, p *string) {
 	c.Flags().StringVar(p, "platform", "", "ios or android")
 	_ = c.MarkFlagRequired("platform")
 }
@@ -113,7 +112,7 @@ func checkPlatform(p string) error {
 }
 
 // runTask runs one task of one project through the scheduler, like `garmi run`.
-func runTask(cmd *cobra.Command, g *globals, task, project string) error {
+func runTask(cmd *command.Command, g *globals, task, project string) error {
 	ws, gr, err := g.loadGraph()
 	if err != nil {
 		return err
@@ -128,15 +127,15 @@ func runTask(cmd *cobra.Command, g *globals, task, project string) error {
 	return runOnce(cmd, ws, newScheduler(g, ws, cmd, 0, false), plan, g)
 }
 
-func newMobileBuild(g *globals) *cobra.Command {
+func newMobileBuild(g *globals) *command.Command {
 	var platform string
-	c := &cobra.Command{
+	c := &command.Command{
 		Use:   "build [project]",
 		Short: "Build the iOS simulator app or Android APK (checks Xcode / Android SDK, NDK and JDK first)",
 		Example: `  garmi mobile build --platform android
   garmi mobile build --platform ios shop`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: command.MaximumNArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			if err := checkPlatform(platform); err != nil {
 				return err
 			}
@@ -155,12 +154,12 @@ func newMobileBuild(g *globals) *cobra.Command {
 	return c
 }
 
-func newMobileDev(g *globals) *cobra.Command {
-	return &cobra.Command{
+func newMobileDev(g *globals) *command.Command {
+	return &command.Command{
 		Use:   "dev [project]",
 		Short: "Preview the mobile app in a desktop browser with live reload (GARMI_MOBILE_PLATFORM=android for Android pages)",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  command.MaximumNArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err
@@ -187,14 +186,14 @@ var launcher = func(ctx context.Context, w func(string, ...any), name string, ar
 	return nil
 }
 
-func newMobileRun(g *globals) *cobra.Command {
+func newMobileRun(g *globals) *command.Command {
 	var platform string
 	var noBuild bool
-	c := &cobra.Command{
+	c := &command.Command{
 		Use:   "run [project]",
 		Short: "Build, install and launch on a booted iOS simulator or a connected Android device/emulator",
-		Args:  cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args:  command.MaximumNArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			if err := checkPlatform(platform); err != nil {
 				return err
 			}
@@ -254,13 +253,13 @@ func newMobileRun(g *globals) *cobra.Command {
 
 func withHint(err error, hint string) error { return fmt.Errorf("%w\n  hint: %s", err, hint) }
 
-func newMobileDoctor() *cobra.Command {
+func newMobileDoctor() *command.Command {
 	var platform string
-	c := &cobra.Command{
+	c := &command.Command{
 		Use:   "doctor",
 		Short: "Check mobile prerequisites: gomobile, Xcode, XcodeGen, signing, Android SDK, NDK r26+, JDK 11+",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			if platform != "" {
 				if err := checkPlatform(platform); err != nil {
 					return err

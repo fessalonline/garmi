@@ -6,22 +6,21 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/spf13/cobra"
-
 	aipkg "github.com/fessalonline/garmi/internal/ai"
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/generators"
 )
 
-func newNewCommand(g *globals) *cobra.Command {
+func newNewCommand(g *globals) *command.Command {
 	var ai, garmiPath string
 	var dryRun bool
-	cmd := &cobra.Command{
+	cmd := &command.Command{
 		Use:   "new <directory>",
 		Short: "Create a new Garmi workspace",
 		Example: `  garmi new my-workspace
   garmi new my-workspace --ai=claude,cursor,copilot,codex --garmi-path ../garmi`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: command.ExactArgs(1),
+		RunE: func(cmd *command.Command, args []string) error {
 			dir := args[0]
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(g.dir, dir)

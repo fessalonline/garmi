@@ -8,101 +8,100 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/executors"
 	"github.com/fessalonline/garmi/internal/generators"
 )
 
-func newGenerateCommand(g *globals) *cobra.Command {
-	cmd := &cobra.Command{
+func newGenerateCommand(g *globals) *command.Command {
+	cmd := &command.Command{
 		Use:     "generate",
 		Aliases: []string{"g"},
 		Short:   "Run a code generator",
 	}
 	type spec struct {
 		use   string
-		args  cobra.PositionalArgs
-		flags func(*cobra.Command, *generators.Options)
+		args  command.PositionalArgs
+		flags func(*command.Command, *generators.Options)
 	}
-	projectFlag := func(c *cobra.Command, o *generators.Options) {
+	projectFlag := func(c *command.Command, o *generators.Options) {
 		c.Flags().StringVarP(&o.Project, "project", "p", "", "target project (defaults to the only project)")
 	}
-	moduleFlag := func(c *cobra.Command, o *generators.Options) {
+	moduleFlag := func(c *command.Command, o *generators.Options) {
 		c.Flags().StringVarP(&o.Module, "module", "m", "", "target feature module")
 	}
 	specs := map[string]spec{
-		"app": {"app <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"app": {"app <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.Kind, "kind", "api", "project kind: api, web or lib (libs/<name>)")
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name> or <workspace>/libs/<name>)")
 			c.Flags().BoolVar(&o.TS, "ts", false, "web apps: write layouts/main.ts and pages/index.ts instead of .gox (ADR 0008)")
 		}},
-		"module": {"module <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"module": {"module <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().BoolVar(&o.WithRepository, "with-repository", false, "scaffold a sqlc repository and a UnitOfWork-aware service")
 			c.Flags().BoolVar(&o.Explicit, "explicit", false, "write a hand-written module.go instead of letting garmi g wire infer module_gen.go")
 		}},
-		"controller": {"controller <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"controller": {"controller <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			moduleFlag(c, o)
 		}},
-		"service": {"service <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"service": {"service <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			moduleFlag(c, o)
 		}},
-		"middleware": {"middleware <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"middleware": {"middleware <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			moduleFlag(c, o)
 			c.Flags().StringVar(&o.Template, "template", "basic", "basic (code before and after the handler), guard (a policy port; 401/403 or a login redirect) or recover (panics become a logged 500)")
 		}},
-		"adapter": {"adapter <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"adapter": {"adapter <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			moduleFlag(c, o)
 			c.Flags().StringVar(&o.Port, "port", "", "the interface the adapter implements; created in domain.go if the module lacks it")
 			c.Flags().BoolVar(&o.HTTP, "http", false, "a JSON-over-HTTP adapter; adds <NAME>_BASE_URL and <NAME>_TIMEOUT to the module's Config")
 			c.Flags().BoolVar(&o.Replace, "replace", false, "swap out the module's current provider of the port (its file stays)")
 		}},
-		"config": {"config <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"config": {"config <module>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringArrayVar(&o.Keys, "key", nil, "a setting NAME:type[=default] (repeatable); types string, int, bool, duration, url, secret; no default means required")
 		}},
-		"page": {"page <path>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"page": {"page <path>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().BoolVar(&o.TS, "ts", false, "write pages/<path>.ts, a TypeScript page, instead of .gox (ADR 0008)")
 		}},
-		"repository": {"repository <module>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"repository": {"repository <module>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Engine, "engine", "sqlc", "persistence engine: sqlc (default), ent or gorm")
 		}},
-		"migration": {"migration <name>", cobra.ExactArgs(1), projectFlag},
-		"resource": {"resource <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"migration": {"migration <name>", command.ExactArgs(1), projectFlag},
+		"resource": {"resource <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.Web, "web", "", "api target only: also generate pages in this web app that call the api")
 			c.Flags().BoolVar(&o.Explicit, "explicit", false, "write a hand-written module.go instead of letting garmi g wire infer module_gen.go")
 			c.Flags().BoolVar(&o.TS, "ts", false, "write the views as .ts templates (index, show, form) instead of .gox (ADR 0008)")
 		}},
-		"wire": {"wire", cobra.NoArgs, func(c *cobra.Command, o *generators.Options) {
+		"wire": {"wire", command.NoArgs, func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().BoolVar(&o.Explain, "explain", false, "print why each entry of an inferred module_gen.go was included")
 		}},
-		"graphql":        {"graphql <name>", cobra.ExactArgs(1), projectFlag},
-		"wasm-component": {"wasm-component <name>", cobra.ExactArgs(1), projectFlag},
-		"mobile-app": {"mobile-app <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"graphql":        {"graphql <name>", command.ExactArgs(1), projectFlag},
+		"wasm-component": {"wasm-component <name>", command.ExactArgs(1), projectFlag},
+		"mobile-app": {"mobile-app <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.Web, "web", "", "share the .gox pages, layouts and page data of this web app")
 			c.Flags().StringVar(&o.AppID, "app-id", "", "application / bundle ID (default com.example.<name>)")
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name>)")
 		}},
-		"mobile-lib": {"mobile-lib <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"mobile-lib": {"mobile-lib <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/libs/<name>)")
 		}},
-		"mobile-native": {"mobile-native <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"mobile-native": {"mobile-native <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/apps/<name>)")
 		}},
-		"interop-flutter": {"interop-flutter <name>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"interop-flutter": {"interop-flutter <name>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			c.Flags().StringVar(&o.Bridge, "bridge", "ffi", "bridge kind: ffi (dart:ffi over a C shared library)")
 			c.Flags().StringVar(&o.ModulePath, "module-path", "", "Go module path (default <workspace>/libs/<name>)")
 		}},
-		"migrate": {"migrate <source-dir>", cobra.ExactArgs(1), func(c *cobra.Command, o *generators.Options) {
+		"migrate": {"migrate <source-dir>", command.ExactArgs(1), func(c *command.Command, o *generators.Options) {
 			projectFlag(c, o)
 			c.Flags().StringVar(&o.From, "from", "", "source framework: nestjs (modules), express (route handlers) or nextjs (pages)")
 			c.Flags().StringVar(&o.Module, "module", "", "express: Garmi module name (default: the source directory name)")
@@ -116,11 +115,11 @@ func newGenerateCommand(g *globals) *cobra.Command {
 		gen := gen
 		var o generators.Options
 		var dryRun, force bool
-		sub := &cobra.Command{
+		sub := &command.Command{
 			Use:   s.use,
 			Short: gen.Short,
 			Args:  s.args,
-			RunE: func(cmd *cobra.Command, args []string) error {
+			RunE: func(cmd *command.Command, args []string) error {
 				ws, err := g.load()
 				if err != nil {
 					return err
@@ -151,7 +150,7 @@ func newGenerateCommand(g *globals) *cobra.Command {
 	return cmd
 }
 
-func applyPlan(cmd *cobra.Command, root string, plan *generators.Plan, dryRun, force bool) error {
+func applyPlan(cmd *command.Command, root string, plan *generators.Plan, dryRun, force bool) error {
 	res, notes, err := generators.ApplyAll(root, plan, dryRun, force, time.Now)
 	if err != nil {
 		return err

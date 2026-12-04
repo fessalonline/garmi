@@ -5,18 +5,17 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/spf13/cobra"
-
+	"github.com/fessalonline/garmi/internal/cli/command"
 	"github.com/fessalonline/garmi/internal/scheduler"
 )
 
-func newCacheCommand(g *globals) *cobra.Command {
-	cmd := &cobra.Command{Use: "cache", Short: "Inspect, clean and verify the task cache"}
-	cmd.AddCommand(&cobra.Command{
+func newCacheCommand(g *globals) *command.Command {
+	cmd := &command.Command{Use: "cache", Short: "Inspect, clean and verify the task cache"}
+	cmd.AddCommand(&command.Command{
 		Use:   "stats",
 		Short: "Show cache size and hit rate",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err
@@ -48,11 +47,11 @@ func newCacheCommand(g *globals) *cobra.Command {
 			return nil
 		},
 	})
-	cmd.AddCommand(&cobra.Command{
+	cmd.AddCommand(&command.Command{
 		Use:   "clean",
 		Short: "Delete the local cache",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			ws, err := g.load()
 			if err != nil {
 				return err
@@ -68,14 +67,14 @@ func newCacheCommand(g *globals) *cobra.Command {
 	var tasks []string
 	var sample int
 	var seed int64
-	verify := &cobra.Command{
+	verify := &command.Command{
 		Use:   "verify [project...]",
 		Short: "Detect cache defects by re-running sampled tasks and comparing outputs",
 		Long: `Verify runs the tasks normally (filling the cache), then re-executes a sample of
 cached tasks with the cache bypassed (--skip-cache) and compares their outputs
 with the cached entries. Differences indicate non-hermetic tasks: undeclared
 inputs or non-deterministic outputs.`,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *command.Command, args []string) error {
 			ws, gr, err := g.loadGraph()
 			if err != nil {
 				return err

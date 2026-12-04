@@ -87,13 +87,13 @@ README, `AGENTS.md` and `CLAUDE.md`.
 ## Implementation status
 
 Tracked in [`docs/dependencies.md`](../dependencies.md#remaining-steps), on the
-`adr-0009-stdlib-first` branch:
+`adr-0009-steps-3-7` branch:
 
 | Step | Change | State |
 |---|---|---|
 | 1 | fx, gomock and the `go.mod` `tool` block | Done (618218d) |
 | 2 | `internal/testkit` replaces testify | Done (8a2ebf1) |
-| 3 | Command layer on `flag` replaces cobra | To do |
+| 3 | Command layer on `flag` replaces cobra | Done |
 | 4 | `pkg/yaml` replaces yaml.v3 | To do |
 | 5 | Built-in restart loop replaces Air | To do |
 | 6 | `.gox` on `html/template`; quicktemplate and templ removed | To do |

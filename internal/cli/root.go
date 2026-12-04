@@ -7,7 +7,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/spf13/cobra"
+	"github.com/fessalonline/garmi/internal/cli/command"
 )
 
 // Build metadata, set with -ldflags "-X github.com/fessalonline/garmi/internal/cli.version=…".
@@ -18,20 +18,17 @@ var (
 )
 
 // NewRootCommand builds the garmi root command and its subcommands.
-func NewRootCommand(out, errOut io.Writer) *cobra.Command {
-	root := &cobra.Command{
+func NewRootCommand(out, errOut io.Writer) *command.Command {
+	root := &command.Command{
 		Use:   "garmi",
 		Short: "Garmi: a Go-native full-stack framework and monorepo CLI",
 		Long: `Garmi builds Go-native full-stack applications from explicit modules,
 .gox server-rendered pages and TinyGo WASM islands, and manages them as a
 monorepo with a project graph, affected detection and a content-addressed cache.`,
-		Version:       version,
-		SilenceUsage:  true,
-		SilenceErrors: true,
+		Version: version,
 	}
 	root.SetOut(out)
 	root.SetErr(errOut)
-	root.SetVersionTemplate("garmi {{.Version}}\n")
 	g := &globals{}
 	root.PersistentFlags().StringVarP(&g.dir, "cwd", "C", ".", "run as if garmi was started in this directory")
 	root.AddCommand(
@@ -52,12 +49,12 @@ monorepo with a project graph, affected detection and a content-addressed cache.
 	return root
 }
 
-func newVersionCommand() *cobra.Command {
-	return &cobra.Command{
+func newVersionCommand() *command.Command {
+	return &command.Command{
 		Use:   "version",
 		Short: "Print version and build information",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:  command.NoArgs,
+		RunE: func(cmd *command.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "garmi %s (commit %s, built %s, %s %s/%s)\n",
 				version, commit, date, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 			return err
