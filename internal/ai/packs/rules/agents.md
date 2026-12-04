@@ -1,7 +1,7 @@
 This is a Garmi workspace (Go-native full-stack framework and `garmi` monorepo CLI).
 
 - Features are `modkit.ModuleDef{Imports, Providers, Controllers, Exports}`; use only a
-  module's `Exports`. Constructor injection only; `go.uber.org/fx` only for lifecycle hooks.
+  module's `Exports`. Constructor injection only; lifecycle hooks are `modkit.Hook{OnStart, OnStop}`.
 - Persistence: repository port next to domain types, adapter in a sibling file (sqlc by
   default); transactions via `uow.UnitOfWork` with `uow.Session` passed explicitly; no
   ambient transactions, no `BaseRepository[T]`, no domain/application/infrastructure trees.

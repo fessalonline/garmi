@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Templates: .gox and TypeScript · Garmi docs</title>
+<meta name="description" content="Complete reference for Garmi templates: the .gox format (frontmatter, expressions, statements, macros, layouts, escaping), the quicktemplate and templ engines, script: ts pages, and .ts templates on the native TypeScript 7.1 compiler.">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="../../../README.md">gar<span>mi</span></a>
+  <nav aria-label="Guides">
+    <a href="api-and-web.html">API + web app</a>
+    <a href="mvc-app.html">MVC app</a>
+    <a href="templates.html" aria-current="page">Templates</a>
+    <a href="../../quickstart.md">Quick start</a>
+    <a href="../../../README.md#cli-reference">CLI reference</a>
+  </nav>
+</header>
+
+<div class="layout">
+<aside class="toc" aria-label="On this page">
+  <h2>On this page</h2>
+  <ol>
+    <li><a href="#overview">Choose a template style</a></li>
+    <li><a href="#files">Where templates live</a></li>
+    <li><a href="#data">Where the data comes from</a></li>
+    <li><a href="#anatomy">Anatomy of a .gox file</a></li>
+    <li><a href="#frontmatter">Frontmatter reference</a></li>
+    <li><a href="#expressions">Expressions and escaping</a></li>
+    <li><a href="#statements">Statements</a></li>
+    <li><a href="#operators">Operators and built-ins</a></li>
+    <li><a href="#macros">Macros, comments and raw text</a></li>
+    <li><a href="#layouts">Layouts</a></li>
+    <li><a href="#islands">Islands</a></li>
+    <li><a href="#codegen">quicktemplate and templ</a></li>
+    <li><a href="#script-ts">script: ts pages</a></li>
+    <li><a href="#ts">.ts templates</a></li>
+    <li><a href="#ts-patterns">.ts patterns and pitfalls</a></li>
+    <li><a href="#build">Check, compile and serve</a></li>
+    <li><a href="#errors">Error messages</a></li>
+    <li><a href="#cheatsheet">Cheat sheet</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</aside>
+
+<main>
+<p class="eyebrow">Reference guide</p>
+<h1>Templates: .gox and TypeScript</h1>
+<p class="lede">Everything a Garmi web app renders comes from a template: a <code>.gox</code> file,
+written in Go-flavoured template syntax, or a <code>.ts</code> file, written in TypeScript. This
+guide covers both completely: file layout, data, syntax, escaping, layouts, the code-generating
+engines, type checking and the mistakes worth avoiding.</p>
+<ul class="meta">
+  <li><strong>Applies to:</strong> web apps (<code>garmi g app &lt;name&gt; --kind=web</code>)</li>
+  <li><strong>Reference:</strong> <code>project.md</code> §5–§7, ADR 0008</li>
+  <li><strong>Level:</strong> knows Go basics; TypeScript for the last sections</li>
+</ul>
+
+<section id="overview">
+<h2 class="step">Choose a template style</h2>
+<p>There are four ways to write a template. Start with the default; the others exist for specific
+needs.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Style</th><th>File</th><th>Code inside</th><th>Runs on</th><th>Use when</th></tr></thead>
+  <tbody>
+    <tr><td><strong>.gox, Scriggo</strong> (default)</td><td><code>x.gox</code></td><td>Go expressions and statements</td><td>Scriggo, compiled at startup</td><td>Almost always. Fast, contextual escaping, checked against Go types at startup</td></tr>
+    <tr><td><strong>.gox, quicktemplate or templ</strong></td><td><code>x.gox</code> with <code>engine:</code></td><td>Go (a subset)</td><td>Generated Go code</td><td>Hot pages where render time dominates, or typed component libraries</td></tr>
+    <tr><td><strong>.gox, <code>script: ts</code></strong></td><td><code>x.gox</code> with <code>script: ts</code></td><td>TypeScript</td><td>goja (JavaScript in Go)</td><td>An HTML-first page whose logic you want in TypeScript</td></tr>
+    <tr><td><strong>.ts template</strong></td><td><code>x.ts</code></td><td>A TypeScript module</td><td>goja</td><td>Teams that prefer TypeScript for whole pages, views and layouts</td></tr>
+  </tbody>
+</table></div>
+<p>All four mix in one app: a <code>.ts</code> page can sit inside a <code>.gox</code> layout and
+the other way round. TypeScript always runs without Node.js: Garmi builds the native TypeScript
+7.1 compiler with Go on first use. Both TypeScript styles are slower than Scriggo, because every
+render runs JavaScript, so keep them off performance-sensitive pages.</p>
+</section>
+
+<section id="files">
+<h2 class="step">Where templates live</h2>
+<pre class="tree"><code>apps/web/
+├── site.go              <span class="c"># Globals (variable types) and Data (per-request values)</span>
+├── layouts/
+│   ├── main.gox         <span class="c"># the default layout</span>
+│   └── admin.gox        <span class="c"># default layout for pages/admin/…</span>
+├── pages/               <span class="c"># routed by file name</span>
+│   ├── index.gox        <span class="c"># GET /</span>
+│   ├── about.ts         <span class="c"># GET /about</span>
+│   ├── props.gen.ts     <span class="c"># generated types for .ts pages</span>
+│   └── users/
+│       ├── index.gox    <span class="c"># GET /users</span>
+│       └── [id].gox     <span class="c"># GET /users/:id</span>
+└── views/               <span class="c"># never routed; rendered by controllers</span>
+    └── products/
+        ├── index.gox    <span class="c"># views.Render(w, r, "products/index", …)</span>
+        ├── show.ts
+        └── props.gen.ts</code></pre>
+<div class="table-wrap"><table>
+  <thead><tr><th>File</th><th>Route</th><th>Rule</th></tr></thead>
+  <tbody>
+    <tr><td><code>pages/index.gox</code></td><td><code>/</code></td><td><code>index</code> serves its folder</td></tr>
+    <tr><td><code>pages/about.gox</code> or <code>pages/about.ts</code></td><td><code>/about</code></td><td>the path without the extension</td></tr>
+    <tr><td><code>pages/users/[id].gox</code></td><td><code>/users/:id</code></td><td><code>[name]</code> is a path parameter; the name is a Go identifier</td></tr>
+    <tr><td><code>views/products/show.gox</code></td><td>none</td><td>rendered as <code>"products/show"</code> by a controller</td></tr>
+  </tbody>
+</table></div>
+<p>A route served by both a <code>.gox</code> and a <code>.ts</code> file is an error, and so is a
+layout or view name defined in both languages. There are no catch-all segments; use a
+controller for those.</p>
+</section>
+
+<section id="data">
+<h2 class="step">Where the data comes from</h2>
+<p>Templates never fetch data. They receive variables, and every variable has a Go type declared
+in advance, so mistakes are found before a request is served.</p>
+<div class="code"><div class="code-label">apps/web/site.go</div>
+<pre><code><span class="c">// Globals declares the variables every page and layout may use.</span>
+<span class="c">// A variable is a nil pointer to its type; a function is its value.</span>
+var Globals = map[string]any{
+	"title": (*string)(nil),
+	"path":  (*string)(nil),
+	"user":  (*auth.User)(nil),
+	"upper": strings.ToUpper,   <span class="c">// a helper, callable as {{ upper(title) }}</span>
+}
+
+<span class="c">// Data supplies the values for a request.</span>
+func Data(r *http.Request, p *mvc.Page) (map[string]any, error) {
+	return map[string]any{
+		"title": "Shop",
+		"path":  r.URL.Path,
+		"user":  auth.FromRequest(r),
+	}, nil
+}</code></pre></div>
+<ul>
+  <li><strong>Pages and layouts</strong> see <code>Globals</code>, filled by <code>Data</code>. Read a
+  path parameter in <code>Data</code> with <code>routing.Param(r, "id")</code>.</li>
+  <li><strong>Views</strong> also see the variables of their feature's <code>mvc.ViewSet</code>; the
+  controller passes them to <code>views.Render</code>, overriding <code>Data</code>'s values.</li>
+  <li>A declared variable the request does not supply has its zero value.</li>
+  <li><code>.ts</code> templates receive the same variables as JSON, typed by the generated
+  <code>props.gen.ts</code> (<a href="#ts">see below</a>).</li>
+</ul>
+<div class="code"><div class="code-label">apps/web/products/views.go</div>
+<pre><code>var Views = mvc.ViewSet{
+	Dir: "products",
+	Vars: map[string]any{
+		"product":  (*Product)(nil),
+		"products": (*[]Product)(nil),
+	},
+}</code></pre></div>
+</section>
+
+<section id="anatomy">
+<h2 class="step">Anatomy of a .gox file</h2>
+<p>A <code>.gox</code> file is optional YAML frontmatter between <code>---</code> lines, then an
+HTML body with three kinds of blocks. Everything outside a block is HTML, copied as is.</p>
+<div class="code"><div class="code-label">apps/web/pages/users/index.gox</div>
+<pre><code><span class="k">---
+layout: admin
+---</span>
+&lt;h1&gt;{{ title }}&lt;/h1&gt;                          <span class="c">{# an expression: printed, escaped #}</span>
+{% if len(users) == 0 %}                         <span class="c">{# a statement: control flow #}</span>
+  &lt;p&gt;No users yet.&lt;/p&gt;
+{% else %}
+  &lt;ul&gt;
+  {% for _, u := range users %}
+    &lt;li&gt;&lt;a href="/users/{{ u.ID }}"&gt;{{ u.Name }}&lt;/a&gt;&lt;/li&gt;
+  {% end %}
+  &lt;/ul&gt;
+{% end %}</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Block</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>{{ expr }}</code></td><td>Evaluate and print, escaped for where it appears</td></tr>
+    <tr><td><code>{% stmt %}</code></td><td>A statement: <code>if</code>, <code>for</code>, <code>switch</code>, a variable, a macro…</td></tr>
+    <tr><td><code>{%% … %%}</code></td><td>Several Go statements on several lines</td></tr>
+    <tr><td><code>{# text #}</code></td><td>A comment; removed from the output</td></tr>
+    <tr><td><code>&lt;script lang="ts"&gt;</code></td><td>TypeScript declarations; only in <a href="#script-ts"><code>script: ts</code></a> pages</td></tr>
+  </tbody>
+</table></div>
+<p>A closing delimiter inside a string literal does not close a block, so
+<code>{{ "%}" }}</code> prints <code>%}</code>. An unclosed block is reported with its line and
+column.</p>
+</section>
+
+<section id="frontmatter">
+<h2 class="step">Frontmatter reference</h2>
+<p>Every key is optional, and most pages need none. A key that is not listed is an error, so a
+typo never passes silently.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Key</th><th>Values</th><th>Default</th><th>Effect</th></tr></thead>
+  <tbody>
+    <tr><td><code>layout</code></td><td>a name such as <code>main</code> or <code>admin/base</code>, or <code>none</code></td><td>the folder's layout, then <code>main</code></td><td>The layout the page renders inside (<a href="#layouts">Layouts</a>)</td></tr>
+    <tr><td><code>engine</code></td><td><code>scriggo</code>, <code>quicktemplate</code>, <code>templ</code></td><td><code>scriggo</code></td><td>The template engine (<a href="#codegen">quicktemplate and templ</a>)</td></tr>
+    <tr><td><code>script</code></td><td><code>go</code>, <code>ts</code></td><td><code>go</code></td><td>The language inside blocks; a <code>&lt;script lang="ts"&gt;</code> block implies <code>ts</code></td></tr>
+    <tr><td><code>platforms</code></td><td>a list of <code>web</code>, <code>ios</code>, <code>android</code></td><td><code>[web]</code></td><td>Which targets ship the page; mobile apps load only pages that list them</td></tr>
+    <tr><td><code>wasm</code></td><td>an island name (a Go identifier)</td><td>none</td><td>The only island the page may use (<a href="#islands">Islands</a>)</td></tr>
+    <tr><td><code>ssr</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td><td>Render on the server</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">A page shared with the mobile apps</div>
+<pre><code>---
+layout: main
+platforms: [web, ios, android]
+---
+&lt;h1&gt;{{ title }}&lt;/h1&gt;</code></pre></div>
+</section>
+
+<section id="expressions">
+<h2 class="step">Expressions and escaping</h2>
+<p><code>{{ … }}</code> takes any Go expression over the declared variables: fields, methods,
+indexes, slices, calls and arithmetic.</p>
+<div class="code"><div class="code-label">Expressions</div>
+<pre><code>{{ user.Name }}                  <span class="c">{# a field #}</span>
+{{ user.Initials() }}            <span class="c">{# a method #}</span>
+{{ products[0].Name }}           <span class="c">{# an index #}</span>
+{{ tags["sale"] }}               <span class="c">{# a map lookup; a missing key gives the zero value #}</span>
+{{ title[0:3] }}                 <span class="c">{# a slice #}</span>
+{{ len(products) }} items        <span class="c">{# Go built-ins #}</span>
+{{ price * 2 }}                  <span class="c">{# arithmetic #}</span>
+{{ upper(title) }}               <span class="c">{# a function declared in Globals #}</span></code></pre></div>
+<p>Escaping is <strong>contextual</strong>: Scriggo looks at where the value lands and escapes for
+that place. With <code>title</code> set to <code>&lt;b&gt;Hi&lt;/b&gt;</code>, Garmi renders:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Template</th><th>Output</th></tr></thead>
+  <tbody>
+    <tr><td><code>&lt;p&gt;{{ title }}&lt;/p&gt;</code></td><td><code>&lt;p&gt;&amp;lt;b&amp;gt;Hi&amp;lt;/b&amp;gt;&lt;/p&gt;</code></td></tr>
+    <tr><td><code>&lt;a title="{{ title }}"&gt;</code></td><td><code>&lt;a title="&amp;lt;b&amp;gt;Hi&amp;lt;/b&amp;gt;"&gt;</code></td></tr>
+    <tr><td><code>&lt;a href="/s?q={{ title }}"&gt;</code></td><td><code>&lt;a href="/s?q=%3cb%3eHi%3c%2fb%3e"&gt;</code></td></tr>
+    <tr><td><code>&lt;script&gt;var t = {{ title }};&lt;/script&gt;</code></td><td><code>var t = "<b>Hi</b>";</code> (a JS string)</td></tr>
+    <tr><td><code>&lt;style&gt;p{color: {{ title }}}&lt;/style&gt;</code></td><td>a quoted, escaped CSS string</td></tr>
+  </tbody>
+</table></div>
+<p>To print trusted HTML unescaped, give it the <code>html</code> type. Never do this with user
+input.</p>
+<div class="code"><div class="code-label">Trusted HTML</div>
+<pre><code>{{ html("&lt;b&gt;bold&lt;/b&gt;") }}           <span class="c">{# printed as is #}</span>
+{% icon := html(svgIcon) %}{{ icon }}</code></pre></div>
+<p>In Go, a function in <code>Globals</code> that returns <code>native.HTML</code>
+(<code>github.com/open2b/scriggo/native</code>) is printed as is too.</p>
+<div class="callout warn"><strong>Three places escaping cannot protect</strong>
+<p><strong>Link schemes.</strong> In <code>href</code> and <code>src</code>, values are URL-escaped
+but the scheme is not checked: a stored <code>javascript:alert(1)</code> still renders as
+<code>href="javascript:alert%281%29"</code>. Validate user-supplied URLs in Go (allow
+<code>http</code>, <code>https</code>, <code>mailto</code> and relative URLs) before they reach a
+template.<br>
+<strong>Unquoted attributes.</strong> Always quote: <code>title="{{ x }}"</code>, never
+<code>title={{ x }}</code>.<br>
+<strong>Event handlers.</strong> <code>onclick="…{{ x }}…"</code> is escaped as HTML, not as
+JavaScript. Put data in a <code>data-*</code> attribute and read it from script.</p></div>
+<p>A value must be printable: strings, numbers, booleans and <code>html</code>. Printing a struct
+is an error (<code>cannot show type products.Product as HTML</code>); print its fields.</p>
+</section>
+
+<section id="statements">
+<h2 class="step">Statements</h2>
+<h3>Conditions</h3>
+<div class="code"><div class="code-label">if, else if, else</div>
+<pre><code>{% if n &gt; 1 %}
+  {{ n }} items
+{% else if n == 1 %}
+  one item
+{% else %}
+  empty
+{% end %}</code></pre></div>
+<p>A condition need not be a boolean: zero values are false. <code>0</code>, <code>""</code>,
+<code>nil</code> and empty slices and maps are false, so <code>{% if user %}</code> and
+<code>{% if products %}</code> work. <code>{% end %}</code> closes any block; <code>{% end if %}</code>,
+<code>{% end for %}</code> and <code>{% end switch %}</code> say which, which helps in long
+templates.</p>
+<h3>Loops</h3>
+<div class="code"><div class="code-label">for</div>
+<pre><code>{% for i, p := range products %}   <span class="c">{# Go's range #}</span>
+  {{ i }}: {{ p.Name }}
+{% end %}
+
+{% for p in products %}            <span class="c">{# shorter: values only #}</span>
+  {{ p.Name }}
+{% else %}                         <span class="c">{# runs when there was nothing to loop over #}</span>
+  No products yet.
+{% end for %}
+
+{% for i := 0; i &lt; 3; i++ %}{{ i }}{% end %}
+
+{% for p in products %}
+  {% if !p.Visible %}{% continue %}{% end %}
+  {% if p.Discontinued %}{% break %}{% end %}
+  {{ p.Name }}
+{% end %}</code></pre></div>
+<h3>switch</h3>
+<div class="code"><div class="code-label">switch</div>
+<pre><code>{% switch order.Status %}
+{% case "paid" %}&lt;span class="ok"&gt;Paid&lt;/span&gt;
+{% case "open", "pending" %}&lt;span&gt;Waiting&lt;/span&gt;
+{% default %}&lt;span&gt;{{ order.Status }}&lt;/span&gt;
+{% end %}</code></pre></div>
+<h3>Variables and Go code</h3>
+<div class="code"><div class="code-label">Variables</div>
+<pre><code>{% total := price * qty %}
+{% var label = "Total" %}
+&lt;p&gt;{{ label }}: {{ total }}&lt;/p&gt;
+
+{%%
+  count := 0
+  for _, p := range products {
+    if p.Visible {
+      count++
+    }
+  }
+%%}
+&lt;p&gt;{{ count }} visible&lt;/p&gt;
+
+{% double := func(n int) int { return n * 2 } %}{{ double(4) }}</code></pre></div>
+<p>Variables follow Go's scoping: one declared inside <code>if</code> or <code>for</code> ends with
+its block.</p>
+</section>
+
+<section id="operators">
+<h2 class="step">Operators and built-ins</h2>
+<p>Go's operators all work. Templates add four words that read better in HTML:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Operator</th><th>Example</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><code>and</code>, <code>or</code>, <code>not</code></td><td><code>{% if user and not user.Banned %}</code></td><td>Like <code>&amp;&amp;</code>, <code>||</code>, <code>!</code>, but they accept any value by its truthiness and return a boolean</td></tr>
+    <tr><td><code>contains</code></td><td><code>{{ "hello" contains "ell" }}</code></td><td><code>true</code>; works for strings, slices and map keys</td></tr>
+    <tr><td><code>default</code></td><td><code>{{ nickname default "anonymous" }}</code></td><td>The right side when the left is not declared at all; a declared empty value is printed as is</td></tr>
+  </tbody>
+</table></div>
+<p>The built-in functions are Go's classic ones (<code>len</code>, <code>cap</code>,
+<code>append</code>, <code>make</code>, <code>copy</code>, <code>delete</code>) plus the conversion
+<code>html()</code>. There is no <code>min</code> or <code>max</code>, no ternary <code>?:</code> and
+no formatting library in the template. Add what you need as functions in
+<code>Globals</code>:</p>
+<div class="code"><div class="code-label">apps/web/site.go</div>
+<pre><code>var Globals = map[string]any{
+	<span class="c">// …</span>
+	"money": func(cents int64) string { return fmt.Sprintf("$%d.%02d", cents/100, cents%100) },
+	"date":  func(t time.Time) string { return t.Format("2 Jan 2006") },
+}</code></pre></div>
+<div class="callout"><strong>Conversions follow Go</strong>
+<p><code>string(n)</code> on an integer gives the character with that code, as in Go, not the
+number as text. Numbers print as numbers anyway: write <code>{{ n }}</code>.</p></div>
+</section>
+
+<section id="macros">
+<h2 class="step">Macros, comments and raw text</h2>
+<p>A macro is a reusable piece of template with typed parameters, defined in the same file. Call
+it like a function or with <code>show</code>; its arguments are escaped like any value.</p>
+<div class="code"><div class="code-label">Macros</div>
+<pre><code>{% macro Badge(label string, tone string) %}
+  &lt;span class="badge badge-{{ tone }}"&gt;{{ label }}&lt;/span&gt;
+{% end macro %}
+
+{{ Badge("New", "green") }}
+{% show Badge("Sale", "red") %}
+
+{% macro List(items []string) %}
+  &lt;ul&gt;{% for it in items %}&lt;li&gt;{{ it }}&lt;/li&gt;{% end %}&lt;/ul&gt;
+{% end macro %}
+{{ List(tags) }}</code></pre></div>
+<p>Each page compiles with its layout only: <code>import</code> and <code>extends</code> of other
+template files are not available. To share markup across pages, put it in the layout, in a Go
+function in <code>Globals</code> that returns <code>native.HTML</code>, or use <code>.ts</code>
+templates, which can import each other.</p>
+<div class="code"><div class="code-label">Comments and raw text</div>
+<pre><code>{# a comment, even across
+   lines; nothing inside runs #}
+
+{% raw %}
+  {{ printed literally }} – useful for documenting templates or client-side templates
+{% end raw %}</code></pre></div>
+</section>
+
+<section id="layouts">
+<h2 class="step">Layouts</h2>
+<p>A layout is a <code>.gox</code> (or <code>.ts</code>) file in <code>layouts/</code> that wraps
+pages and views. It places the page with <code>{{ Content() }}</code> and can use every global.</p>
+<div class="code"><div class="code-label">apps/web/layouts/main.gox</div>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;title&gt;{{ title }}&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;nav&gt;&lt;a href="/"&gt;Home&lt;/a&gt;{% if user %} · {{ user.Name }}{% end %}&lt;/nav&gt;
+  &lt;main&gt;{{ Content() }}&lt;/main&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre></div>
+<p>Which layout a page gets:</p>
+<ol>
+  <li>The frontmatter's <code>layout: name</code>, if set. <code>layout: none</code> renders the
+  page alone.</li>
+  <li>Otherwise, the layout matching its folder, walking up:
+  <code>pages/admin/reports/q1.gox</code> tries <code>layouts/admin/reports.gox</code>, then
+  <code>layouts/admin.gox</code>.</li>
+  <li>Otherwise <code>layouts/main.gox</code>, if it exists.</li>
+</ol>
+<p>Views in <code>views/</code> resolve the same way. Layouts cannot have a layout themselves
+(no nesting), and quicktemplate and templ pages get no default layout.</p>
+</section>
+
+<section id="islands">
+<h2 class="step">Islands</h2>
+<p>An island is a small TinyGo program that hydrates one part of a server-rendered page. The page
+names it in its frontmatter and places it with the <code>island</code> function, which every
+Scriggo page has:</p>
+<div class="code"><div class="code-label">apps/web/pages/counter.gox</div>
+<pre><code>---
+wasm: counter
+---
+&lt;h1&gt;Counter&lt;/h1&gt;
+{{ island("counter", map[string]any{"start": 3}) }}</code></pre></div>
+<p>The state is serialized as JSON for the island to read. Using an island other than the one in
+<code>wasm:</code> is a render error, so each page ships only its own code. Create one with
+<code>garmi g wasm-component counter -p web</code> and build it with
+<code>garmi run wasm</code>.</p>
+</section>
+
+<section id="codegen">
+<h2 class="step">quicktemplate and templ</h2>
+<p>With <code>engine: quicktemplate</code> or <code>engine: templ</code>, <code>garmi run ssr</code>
+turns the page into Go code with that tool. The page becomes a function named after its file
+(<code>user-list.gox</code> → <code>UserList(p UserListProps)</code>), and you write the props
+struct by hand in the same package:</p>
+<div class="code"><div class="code-label">apps/web/pages/user-list.gox</div>
+<pre><code>---
+engine: quicktemplate
+layout: none
+---
+&lt;h1&gt;{{ p.Title }}&lt;/h1&gt;
+{% for _, u := range p.Users %}
+  {% if u.Admin %}&lt;b&gt;{{ u.Name }}&lt;/b&gt;{% else %}{{ u.Name }}{% end %}
+{% end %}</code></pre></div>
+<div class="code"><div class="code-label">apps/web/pages/user_list_props.go</div>
+<pre><code>type UserListProps struct {
+	Title string
+	Users []User
+}</code></pre></div>
+<p>The syntax is a subset of the Scriggo syntax, with Go semantics: <code>{{ expr }}</code> (escaped),
+<code>if</code> / <code>else if</code> / <code>else</code>, <code>for</code> in Go's forms,
+<code>switch</code> / <code>case</code> / <code>default</code>, <code>break</code>,
+<code>continue</code>, <code>{% end %}</code> and Go statements such as <code>{% x := 1 %}</code>.
+Conditions must be real booleans. The Scriggo-only constructs (<code>extends</code>,
+<code>import</code>, <code>macro</code>, <code>show</code>, <code>raw</code>, <code>using</code> and
+<code>for … in …</code>) are rejected with their position, and the page's layout is composed by
+the build instead of a <code>layout:</code> key. The tools (<code>qtc</code>, <code>templ</code>)
+are installed and pinned by Garmi.</p>
+</section>
+
+<section id="script-ts">
+<h2 class="step">script: ts pages</h2>
+<p>In a <code>script: ts</code> page the code in <code>{{ }}</code> and <code>{% %}</code> is
+TypeScript, and <code>&lt;script lang="ts"&gt;</code> blocks hold declarations: helpers, constants
+and an optional <code>interface Props</code> describing the variables.</p>
+<div class="code"><div class="code-label">apps/web/pages/stats.gox</div>
+<pre><code>---
+script: ts
+---
+&lt;script lang="ts"&gt;
+interface Props { title: string; path: string }
+const items: string[] = ["a", "&lt;b&gt;"];
+const shout = (s: string): string =&gt; s.toUpperCase() + "!";
+&lt;/script&gt;
+&lt;h1&gt;{{ shout(props.title) }}&lt;/h1&gt;
+&lt;ul&gt;{% for (const it of items) { %}&lt;li&gt;{{ it }}&lt;/li&gt;{% } %}&lt;/ul&gt;
+{% if (props.path === "/stats") { %}&lt;p&gt;here&lt;/p&gt;{% } else { %}&lt;p&gt;elsewhere&lt;/p&gt;{% } %}
+{{ raw("&lt;em&gt;trusted&lt;/em&gt;") }}</code></pre></div>
+<ul>
+  <li>Variables are fields of <code>props</code>. Without <code>interface Props</code>, they are
+  untyped (<code>Record&lt;string, any&gt;</code>).</li>
+  <li>Statements are plain TypeScript with braces: the <code>{% } %}</code> closes what
+  <code>{% for (…) { %}</code> opened. There is no <code>{% end %}</code>.</li>
+  <li><code>{{ }}</code> escapes its value (<code>&amp; &lt; &gt; " '</code>); <code>null</code>
+  and <code>undefined</code> print nothing; <code>false</code> and <code>0</code> print as text.
+  <code>raw(s)</code> prints trusted HTML.</li>
+  <li>Go structs arrive as Go values with their first letter lowercased: <code>user.Name</code>
+  in Go is <code>props.user.name</code> here, methods included.</li>
+  <li>Script blocks run once per JavaScript VM, not per request: keep request data out of
+  module-level variables. They cannot <code>import</code> anything.</li>
+  <li>The page can use <code>.gox</code> or <code>.ts</code> layouts; the layout receives the page
+  as <code>Content()</code> or <code>content</code>.</li>
+</ul>
+</section>
+
+<section id="ts">
+<h2 class="step">.ts templates</h2>
+<p>A <code>.ts</code> file in <code>pages/</code>, <code>views/</code> or <code>layouts/</code> is a
+TypeScript module whose default export renders it. Create them with <code>--ts</code>:</p>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi g app web --kind=web --ts           <span class="c"># layouts/main.ts and pages/index.ts</span>
+garmi g page users/[id] -p web --ts       <span class="c"># pages/users/[id].ts</span>
+garmi g resource products -p web --ts     <span class="c"># views/products/{index,show,form}.ts</span></code></pre></div>
+<h3>A page</h3>
+<div class="code"><div class="code-label">apps/web/pages/hello-ts.ts</div>
+<pre><code>import { html, url, type PageOptions, type SafeHTML } from "garmi";
+import type { PageProps } from "./props.gen";
+
+<span class="c">// Optional: the frontmatter, with the same keys and defaults as .gox.</span>
+export const page = { layout: "main" } satisfies PageOptions;
+
+const features = ["typed from Go", "escaped by default", "no Node.js"];
+
+export default function render(p: PageProps): SafeHTML {
+  return html`&lt;h1&gt;${p.title} from TypeScript&lt;/h1&gt;
+&lt;ul&gt;
+${features.map((f) =&gt; html`  &lt;li&gt;${f}&lt;/li&gt;
+`)}&lt;/ul&gt;
+&lt;p&gt;Back to &lt;a href="${url("/")}"&gt;home&lt;/a&gt;.&lt;/p&gt;`;
+}</code></pre></div>
+<h3>A layout</h3>
+<p>A layout's default export takes the props and the rendered page:</p>
+<div class="code"><div class="code-label">apps/web/layouts/main.ts</div>
+<pre><code>import { html, type SafeHTML } from "garmi";
+import type { PageProps } from "../pages/props.gen";
+
+export default function layout(p: PageProps, content: SafeHTML): SafeHTML {
+  return html`&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;title&gt;${p.title}&lt;/title&gt;&lt;/head&gt;
+&lt;body&gt;&lt;main&gt;${content}&lt;/main&gt;&lt;/body&gt;
+&lt;/html&gt;
+`;
+}</code></pre></div>
+<h3>The "garmi" module</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Export</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>html`…`</code></td><td>A tagged template that escapes every <code>${value}</code> (<code>&amp; &lt; &gt; " '</code>) and returns <code>SafeHTML</code>. A <code>SafeHTML</code> value, or an array of them, is inserted as is; <code>null</code> and <code>undefined</code> insert nothing</td></tr>
+    <tr><td><code>raw(s)</code></td><td>Marks trusted HTML. Never with user input</td></tr>
+    <tr><td><code>url(s)</code></td><td>Returns <code>s</code> if it is an <code>http</code>, <code>https</code>, <code>mailto</code>, relative or <code>#</code> URL, and <code>"#"</code> otherwise: <code>url("javascript:alert(1)")</code> is <code>"#"</code></td></tr>
+    <tr><td><code>SafeHTML</code></td><td>The type of HTML that is safe to insert. Only <code>html</code> and <code>raw</code> create it; JSON data can never pretend to be one</td></tr>
+    <tr><td><code>PageOptions</code></td><td>The type of <code>export const page</code>: <code>layout</code>, <code>platforms</code>, <code>wasm</code>, <code>ssr</code></td></tr>
+    <tr><td><code>Render&lt;P&gt;</code>, <code>Layout&lt;P&gt;</code></td><td>Function types for a page or view, and for a layout</td></tr>
+  </tbody>
+</table></div>
+<h3>Types from Go: props.gen.ts</h3>
+<p><code>garmi g wire -p web</code> writes the TypeScript form of your Go types next to the
+templates, following <code>encoding/json</code>: <code>json</code> tags rename fields,
+<code>omitempty</code> makes them optional, pointers, slices and maps may be <code>null</code>,
+<code>time.Time</code> is a <code>string</code>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>File</th><th>From</th><th>Types</th></tr></thead>
+  <tbody>
+    <tr><td><code>pages/props.gen.ts</code></td><td><code>Globals</code> in <code>site.go</code></td><td><code>PageProps</code>, for pages and layouts</td></tr>
+    <tr><td><code>views/&lt;feature&gt;/props.gen.ts</code></td><td>the feature's <code>ViewSet</code> plus <code>Globals</code></td><td><code>Props</code>, and <code>IndexProps</code>, <code>ShowProps</code>… per <code>.ts</code> view</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">apps/web/views/products/props.gen.ts (excerpt)</div>
+<pre><code><span class="c">// Code generated by garmi g wire. DO NOT EDIT.</span>
+export interface Product {
+  id: number;
+  name: string;
+}
+
+export interface Props {
+  product: Product;
+  products: Product[] | null;
+  form: Form;
+  title: string;
+  path: string;
+}
+
+export type ShowProps = Props;</code></pre></div>
+<p>Never edit these files: change the Go type and run <code>garmi g wire</code> again.
+<code>garmi lint boundaries</code> reports one that is out of date. Functions in
+<code>Globals</code> are not sent to <code>.ts</code> templates; compute values in Go, or write the
+helper in TypeScript.</p>
+<h3>Imports</h3>
+<p>A template may import <code>"garmi"</code> and other <code>.ts</code> files by relative path.
+There are no npm packages, no Node.js APIs and no DOM: the code runs on the server.</p>
+</section>
+
+<section id="ts-patterns">
+<h2 class="step">.ts patterns and pitfalls</h2>
+<div class="code"><div class="code-label">Conditions, loops and attributes</div>
+<pre><code><span class="c">// Condition: use a ternary with "" for nothing.</span>
+${p.products?.length ? html`&lt;p&gt;${p.products.length} products&lt;/p&gt;` : ""}
+
+<span class="c">// Loop: map to html`…`; an array of SafeHTML is inserted as is.</span>
+&lt;ul&gt;${(p.products ?? []).map((row) =&gt; html`&lt;li&gt;${row.name}&lt;/li&gt;`)}&lt;/ul&gt;
+
+<span class="c">// Empty state.</span>
+${rows.length === 0 ? html`&lt;p&gt;No products yet.&lt;/p&gt;` : html`&lt;ul&gt;${rows.map(item)}&lt;/ul&gt;`}
+
+<span class="c">// Attributes: always quoted; links through url().</span>
+&lt;a href="${url(row.link)}" title="${row.name}"&gt;${row.name}&lt;/a&gt;</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Pitfall</th><th>What happens</th><th>Write instead</th></tr></thead>
+  <tbody>
+    <tr><td><code>${ok &amp;&amp; html`…`}</code></td><td>Prints <code>false</code> when <code>ok</code> is false</td><td><code>${ok ? html`…` : ""}</code></td></tr>
+    <tr><td><code>${"&lt;b&gt;" + html`&lt;i&gt;x&lt;/i&gt;`}</code></td><td>Concatenation makes a string, so everything is escaped</td><td>Nest: <code>html`&lt;b&gt;${inner}&lt;/b&gt;`</code></td></tr>
+    <tr><td><code>title=${x}</code></td><td>Unquoted attributes are not safe</td><td><code>title="${x}"</code></td></tr>
+    <tr><td><code>href="${link}"</code> with user data</td><td><code>javascript:</code> links pass</td><td><code>href="${url(link)}"</code></td></tr>
+    <tr><td><code>${x}</code> in <code>&lt;script&gt;</code> or <code>&lt;style&gt;</code></td><td>HTML escaping is the wrong escaping there</td><td>A <code>data-*</code> attribute, read by script</td></tr>
+    <tr><td>A helper module in <code>pages/</code></td><td>It becomes a route and answers 500: <code>does not export a default render function</code></td><td>Put helpers under <code>views/</code>, e.g. <code>views/shared/badge.ts</code></td></tr>
+    <tr><td>A helper outside <code>pages/</code>, <code>views/</code>, <code>layouts/</code></td><td>Type-checked, but not compiled for the server, so the import fails at render time</td><td>Same: <code>views/shared/</code></td></tr>
+    <tr><td>A module-level variable holding request data</td><td>Modules are loaded once per VM and reused</td><td>Keep request data in the function</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-label">apps/web/views/shared/badge.ts</div>
+<pre><code>import { html, type SafeHTML } from "garmi";
+
+export function badge(label: string): SafeHTML {
+  return html`&lt;span class="badge"&gt;${label}&lt;/span&gt;`;
+}</code></pre></div>
+<div class="code"><div class="code-label">Use it from a page</div>
+<pre><code>import { badge } from "../views/shared/badge";
+<span class="c">// …</span>
+return html`&lt;h1&gt;${p.title} ${badge("new")}&lt;/h1&gt;`;</code></pre></div>
+</section>
+
+<section id="build">
+<h2 class="step">Check, compile and serve</h2>
+<div class="code"><div class="code-label">shell</div>
+<pre><code>garmi run typecheck web   <span class="c"># go vet, every .gox, all TypeScript; one cached task</span>
+garmi run ssr web         <span class="c"># compile TypeScript to dist/ssr/ts, generate quicktemplate/templ code</span>
+garmi run serve web       <span class="c"># dev server: recompiles on save and reloads the browser</span>
+garmi g wire -p web       <span class="c"># after changing Go types: refresh props.gen.ts</span>
+garmi lint boundaries     <span class="c"># reports stale generated files</span></code></pre></div>
+<ul>
+  <li><strong>Scriggo</strong> templates are compiled when the app starts, against the declared
+  types: a wrong field stops startup with its position, and the generated tests catch it first.</li>
+  <li><strong>TypeScript</strong> is compiled by <code>garmi run ssr</code> into
+  <code>dist/ssr/ts</code>, with a manifest of source hashes. A page whose source changed after
+  compiling returns 500 with a message saying to run <code>garmi run ssr</code>; outdated code is
+  never served. Ship <code>dist/ssr/ts</code> next to the binary.</li>
+  <li>Tests that render <code>.ts</code> templates pass <code>CompiledTS</code> to
+  <code>mvc.Load</code> and need <code>garmi run ssr</code> first. Apps generated with
+  <code>--ts</code> make the <code>test</code> task depend on <code>ssr</code>.</li>
+  <li>The TypeScript compiler is built with <code>go install</code> on first use (Go 1.27 through
+  <code>GOTOOLCHAIN=auto</code>). <code>garmi doctor</code> shows its state; <code>GARMI_TSC</code>
+  can name another 7.1+ build.</li>
+</ul>
+</section>
+
+<section id="errors">
+<h2 class="step">Error messages</h2>
+<p>Every error names the template file, line and column.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Message</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code class="msg">pages/about.gox:2:1: unknown frontmatter key "titel" (allowed: script, engine, ssr, wasm, layout, platforms)</code></td><td>A typo in the frontmatter</td></tr>
+    <tr><td><code class="msg">pages/contact.gox:1:4: unterminated {{ block: missing "}}"</code></td><td>A block was not closed</td></tr>
+    <tr><td><code class="msg">pages/team.gox:1:7: undefined: nope</code></td><td>A variable not declared in <code>Globals</code> or the view's <code>ViewSet</code></td></tr>
+    <tr><td><code class="msg">views/products/show.gox:1:15: product.Title undefined (type products.Product has no field or method Title)</code></td><td>A field the Go type does not have</td></tr>
+    <tr><td><code class="msg">pages/stats.gox:9:20: error TS2339: Property 'count' does not exist on type 'Props'.</code></td><td>A TypeScript error in a <code>script: ts</code> page, mapped to the <code>.gox</code> line</td></tr>
+    <tr><td><code class="msg">views/products/show.ts:6:25: error TS2339: Property 'title' does not exist on type 'Product'.</code></td><td>A <code>.ts</code> template using a field the Go type does not have</td></tr>
+    <tr><td><code class="msg">TypeScript template needs compiled JavaScript: run `garmi run ssr`</code></td><td>Not compiled yet, or the source changed since</td></tr>
+    <tr><td><code class="msg">does not export a default render function</code></td><td>A <code>.ts</code> file in <code>pages/</code> without a default export</td></tr>
+    <tr><td><code class="msg">ErrTscNotAvailable</code></td><td>The TypeScript compiler could not be built; the message says why (usually Go 1.27 is missing)</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="cheatsheet">
+<h2 class="step">Cheat sheet</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Task</th><th>.gox (Scriggo)</th><th>.ts template</th></tr></thead>
+  <tbody>
+    <tr><td>Print, escaped</td><td><code>{{ p.Name }}</code></td><td><code>${p.name}</code> inside <code>html`…`</code></td></tr>
+    <tr><td>Print trusted HTML</td><td><code>{{ html(s) }}</code></td><td><code>${raw(s)}</code></td></tr>
+    <tr><td>Safe link</td><td>validate in Go</td><td><code>href="${url(s)}"</code></td></tr>
+    <tr><td>Condition</td><td><code>{% if x %}…{% else %}…{% end %}</code></td><td><code>${x ? html`…` : html`…`}</code></td></tr>
+    <tr><td>Loop</td><td><code>{% for v in xs %}…{% end %}</code></td><td><code>${xs.map((v) =&gt; html`…`)}</code></td></tr>
+    <tr><td>Empty state</td><td><code>{% for v in xs %}…{% else %}none{% end %}</code></td><td><code>${xs.length ? … : html`none`}</code></td></tr>
+    <tr><td>Local variable</td><td><code>{% n := len(xs) %}</code></td><td><code>const n = xs.length;</code></td></tr>
+    <tr><td>Reusable piece</td><td><code>{% macro Card(t string) %}…{% end macro %}</code></td><td>a function in <code>views/shared/</code></td></tr>
+    <tr><td>Helper function</td><td>a Go func in <code>Globals</code></td><td>a TypeScript function</td></tr>
+    <tr><td>Comment</td><td><code>{# … #}</code></td><td><code>// …</code></td></tr>
+    <tr><td>Layout</td><td><code>layout: admin</code> in frontmatter</td><td><code>export const page = { layout: "admin" }</code></td></tr>
+    <tr><td>Place the page (in a layout)</td><td><code>{{ Content() }}</code></td><td><code>${content}</code></td></tr>
+    <tr><td>Field names</td><td>Go names: <code>p.Name</code></td><td>JSON names: <code>p.name</code> (from <code>json</code> tags)</td></tr>
+    <tr><td>Types checked</td><td>at startup and in tests</td><td>by <code>garmi run typecheck</code> and <code>ssr</code></td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="next">
+<h2 class="step">Next steps</h2>
+<div class="cards">
+  <a class="card" href="mvc-app.html"><strong>MVC app</strong><span>Use views with a model, controller and forms, step by step.</span></a>
+  <a class="card" href="api-and-web.html"><strong>API + web app</strong><span>Pages that call a JSON API in another app.</span></a>
+  <a class="card" href="../../../README.md#cli-reference"><strong>CLI reference</strong><span>Every command, generator and option.</span></a>
+</div>
+</section>
+
+<footer class="page-end">
+  Garmi documentation · Reference: templates. Syntax and outputs verified against
+  <code>garmi</code> built from <code>main</code>.
+</footer>
+</main>
+</div>
+
+<script src="docs.js"></script>
+</body>
+</html>

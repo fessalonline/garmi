@@ -65,13 +65,14 @@ the repository and required in branch protection. The `dco` workflow
   port. `pkg/` never imports `internal/`.
 - **Architecture rules**: the rules in [`AGENTS.md`](AGENTS.md) and [`project.md`](project.md)
   apply to humans too:
-  - constructor injection only, never `fx` for providers;
+  - constructor injection only, never a container;
   - explicit `uow.Session`;
   - no generic repositories;
   - missing toolchains return a named `Err…NotAvailable` error.
 - **Errors**: wrap with `%w`. Sentinel errors are exported `Err…` variables.
-- **Dependencies**: do not add a module that is not on the approved list in `project.md`. Open an
-  issue first.
+- **Dependencies**: the standard library comes first ([ADR 0009](docs/adr/0009-standard-library-first.md)).
+  Do not add a module or tool that is not listed in [`docs/dependencies.md`](docs/dependencies.md).
+  Open an issue first; an accepted one is added to that file in the same change.
 - **Commit messages**: use [Conventional Commits](https://www.conventionalcommits.org/), for
   example:
 
@@ -109,8 +110,8 @@ the repository and required in branch protection. The `dco` workflow
 
 ## Testing requirements
 
-- **New packages** come with unit tests. These are table-driven, use `testify/require` for
-  preconditions and `assert` for checks.
+- **New packages** come with unit tests. These are table-driven and use `internal/testkit`:
+  `require` for preconditions and `assert` for checks.
 - **Template and `.gox` changes** come with a golden-file test in `testdata/`. Regenerate the
   golden files with `go test ./pkg/gox -run Golden -update` and review the diff before you commit
   it.

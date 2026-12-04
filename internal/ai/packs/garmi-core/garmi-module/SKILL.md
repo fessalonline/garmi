@@ -34,6 +34,6 @@ var Module = modkit.ModuleDef{
 
 ## Never
 
-- No reflection or runtime container; `go.uber.org/fx` only for lifecycle hooks.
+- No reflection or runtime container; lifecycle hooks are `modkit.Hook{OnStart, OnStop}`.
 - Never import another feature's sub-packages (e.g. `users/sqlcdb`); go through its exports.
 - No generic `BaseRepository[T]`.

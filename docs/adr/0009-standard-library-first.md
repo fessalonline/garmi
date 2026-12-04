@@ -84,6 +84,21 @@ Implementation is one signed-off commit per step: (1) fx, mock and the `tool` bl
 example, the tests and the AI packs; (7) `docs/dependencies.md`, `project.md`, the guides,
 README, `AGENTS.md` and `CLAUDE.md`.
 
+## Implementation status
+
+Tracked in [`docs/dependencies.md`](../dependencies.md#remaining-steps), on the
+`adr-0009-stdlib-first` branch:
+
+| Step | Change | State |
+|---|---|---|
+| 1 | fx, gomock and the `go.mod` `tool` block | Done (618218d) |
+| 2 | `internal/testkit` replaces testify | Done (8a2ebf1) |
+| 3 | Command layer on `flag` replaces cobra | To do |
+| 4 | `pkg/yaml` replaces yaml.v3 | To do |
+| 5 | Built-in restart loop replaces Air | To do |
+| 6 | `.gox` on `html/template`; quicktemplate and templ removed | To do |
+| 7 | Documentation for steps 3–6 | To do |
+
 ## Consequences
 
 - `go.mod` drops to two direct requirements (goja and the MCP SDK) and their dependencies.

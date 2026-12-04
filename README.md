@@ -384,7 +384,11 @@ garmi mobile run --platform ios shop
 ## Documentation
 
 - [Quick start guide](docs/quickstart.md)
+- Guides (HTML, open in a browser): [Templates: .gox and TypeScript](docs/site/guides/templates.html),
+  [Build an MVC app](docs/site/guides/mvc-app.html), [API + web app](docs/site/guides/api-and-web.html)
 - [Architecture](docs/architecture.md), which summarises the handbook in [`project.md`](project.md)
+- [Dependencies](docs/dependencies.md): the standard-library-first rule, every remaining
+  third-party module and tool, and the remaining steps of ADR 0009
 - [AI integration](docs/ai-integration.md)
 - [Architecture Decision Records](docs/adr/)
 - [Launch checklist](docs/launch-checklist.md)

@@ -43,7 +43,7 @@ Never invent a command: if `garmi <cmd> --help` doesn't list it, it doesn't exis
 Preview with `--dry-run`; afterwards run `garmi fmt`, `go build ./...` and the boundary lint.
 
 ## Never do this
-- Never resolve dependencies by reflection, struct tags or `fx` providers.
+- Never resolve dependencies by reflection, struct tags or a container.
 - Never put a transaction in `context.Context`, and never write a generic repository.
 - Never fake a missing toolchain. Report the `Err…NotAvailable` message and stop.
 - Never ship a page to mobile implicitly: list its `platforms`. Native APIs go only through an

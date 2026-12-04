@@ -3,9 +3,10 @@
 The packages under `pkg/` are the public API on pkg.go.dev. Changing an exported identifier is a
 breaking change.
 
-- `pkg/` must never import `internal/`. `pkg/platform` must never import a feature.
-- `modkit`: `ModuleDef{Imports, Providers, Controllers, Exports}`. Use fx only in `lifecycle.go`,
-  for `modkit.Hook{OnStart, OnStop}`.
+- `pkg/` must never import `internal/`; only tests may import `internal/testkit`. `pkg/platform`
+  must never import a feature.
+- `modkit`: `ModuleDef{Imports, Providers, Controllers, Exports}`. `lifecycle.go` runs
+  `modkit.Hook{OnStart, OnStop}` on the standard library (ADR 0009); it has no provider API.
 - `routing`: `net/http` ServeMux. Routes come from `//go:route METHOD /path/:param` tags, and
   their middleware from `//go:use Type` on the controller type or method. Generated code
   registers both, with no reflection on requests.

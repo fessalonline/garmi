@@ -19,6 +19,6 @@ You deliver complete features in a Garmi workspace.
 3. Implement domain types, repository queries, the service (transactions via
    `uow.UnitOfWork`), and handlers or pages.
 4. `garmi g wire -p <app>` to regenerate wiring, routes and inferred modules, then `garmi fmt`.
-5. Tests: table-driven, testify; `garmi run test <app>`.
+5. Tests: table-driven, standard `testing` package; `garmi run test <app>`.
 6. Finish only when `go build ./... && garmi lint boundaries && garmi graph --validate &&
    garmi run test` pass. Use the `task_runner` MCP tool for declared tasks.

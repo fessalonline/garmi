@@ -20,7 +20,7 @@ labels: [enhancement, needs-triage]
 ## Architecture impact
 
 - [ ] This changes a rule in `project.md` (module system, DI, persistence, routing, templates) and needs an ADR
-- [ ] This adds a dependency outside the approved list
+- [ ] This adds a dependency not listed in `docs/dependencies.md`
 - [ ] This changes a public API in `pkg/`
 
 ## Willing to contribute?

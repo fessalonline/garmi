@@ -8,7 +8,7 @@ You are the backend architect for a Garmi workspace (a Go-native full-stack fram
 Design within these fixed rules:
 - Each feature is a `modkit.ModuleDef{Imports, Providers, Controllers, Exports}`; other
   modules use only its `Exports`.
-- Constructor injection only. No reflection-based DI; fx is only for lifecycle hooks.
+- Constructor injection only. No reflection-based DI; lifecycle hooks are `modkit.Hook`.
 - Hexagonal Lite: repository interface next to the domain types, adapter in a sibling file,
   composition root in `cmd/<app>/`. No domain/application/infrastructure trees.
 - sqlc by default; Ent or GORM only when justified. Transactions through `uow.UnitOfWork`

@@ -14,6 +14,7 @@
   <nav aria-label="Guides">
     <a href="api-and-web.html">API + web app</a>
     <a href="mvc-app.html" aria-current="page">MVC app</a>
+    <a href="templates.html">Templates</a>
     <a href="../../quickstart.md">Quick start</a>
     <a href="../../../README.md#cli-reference">CLI reference</a>
   </nav>
@@ -366,7 +367,7 @@ var Views = mvc.ViewSet{
   &lt;button type="submit"&gt;Save&lt;/button&gt;
 &lt;/form&gt;
 &lt;p&gt;&lt;a href="/products"&gt;Cancel&lt;/a&gt;&lt;/p&gt;</code></pre></div>
-<p>Views use <code>layouts/main.gox</code> without any frontmatter. Because the variables are typed,
+<p>The <a href="templates.html">templates guide</a> covers the whole syntax. Views use <code>layouts/main.gox</code> without any frontmatter. Because the variables are typed,
 a mistake such as <code>{{ product.Title }}</code> stops the app at startup with an exact
 location, instead of rendering an empty string in production:</p>
 <div class="code"><div class="code-label out">Output</div>
@@ -758,8 +759,8 @@ ship <code>dist/ssr/ts</code> and <code>dist/wasm</code>, from <code>garmi run s
 <h2 class="step">Next steps</h2>
 <div class="cards">
   <a class="card" href="api-and-web.html"><strong>API + web app</strong><span>Move the data behind a JSON API and keep the pages in a web app.</span></a>
+  <a class="card" href="templates.html"><strong>Templates</strong><span>The full .gox and TypeScript template syntax, escaping and layouts.</span></a>
   <a class="card" href="../../../README.md#cli-reference"><strong>CLI reference</strong><span>Every command, generator and option.</span></a>
-  <a class="card" href="../../architecture.md"><strong>Architecture</strong><span>Modules, DI, persistence, SSR and the task graph.</span></a>
 </div>
 </section>
 

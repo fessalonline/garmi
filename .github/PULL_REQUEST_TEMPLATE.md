@@ -13,7 +13,7 @@ Closes #
 - [ ] `garmi lint boundaries` and `garmi graph --validate` pass in `examples/hello`
 - [ ] New packages have unit tests. `.gox` or template changes have golden tests, with the diff reviewed
 - [ ] Missing toolchains return a named `Err…NotAvailable` error (no faked output)
-- [ ] No new dependency outside the approved list in `project.md`, or one was agreed on an issue
+- [ ] No new dependency outside `docs/dependencies.md`, or one was agreed on an issue and added there
 - [ ] Documentation (`project.md`, `docs/`, README) is updated if behaviour changed
 - [ ] An architectural change has an accepted ADR in `docs/adr/`, or is not an architectural change
 
