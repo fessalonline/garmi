@@ -85,18 +85,39 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 		layoutByName[name] = d
 		man.Layouts = append(man.Layouts, name)
 	}
+	templates, err := tsTemplates(dir, pagesDir, layoutsDir, t.Option("views", "views"))
+	if err != nil {
+		return err
+	}
+	tsLayouts := map[string]bool{}
+	for _, f := range templates {
+		if rel, ok := strings.CutPrefix(f, layoutsDir+"/"); ok {
+			name := gox.TSTemplateName(rel)
+			if _, dup := layoutByName[name]; dup {
+				return fmt.Errorf("ssr-build: layout %q is both %s/%s.gox and %s", name, layoutsDir, name, f)
+			}
+			tsLayouts[name] = true
+			man.Layouts = append(man.Layouts, name)
+		}
+	}
 	sort.Strings(man.Layouts)
 
 	pages, err := loadDocs(dir, pagesDir)
 	if err != nil {
 		return err
 	}
-	hasLayout := func(name string) bool { _, ok := layoutByName[name]; return ok }
+	hasLayout := func(name string) bool { _, ok := layoutByName[name]; return ok || tsLayouts[name] }
 	for rel, d := range pages {
 		d.ApplyDefaultLayout(rel, hasLayout)
 	}
-	if len(pages) == 0 {
-		return fmt.Errorf("ssr-build: no .gox pages under %s/%s", t.Project.Rel, pagesDir)
+	var tsPageFiles []string
+	for _, f := range templates {
+		if strings.HasPrefix(f, pagesDir+"/") {
+			tsPageFiles = append(tsPageFiles, f)
+		}
+	}
+	if len(pages) == 0 && len(tsPageFiles) == 0 {
+		return fmt.Errorf("ssr-build: no .gox or .ts pages under %s/%s", t.Project.Rel, pagesDir)
 	}
 	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: layoutByName})
 	var codegen []*gox.CodegenTemplate
@@ -119,7 +140,14 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 				tsPages[rel] = d
 				break
 			}
-			if err := engine.Check(d); err != nil {
+			check := d
+			if tsLayouts[fm.Layout] {
+				// The .ts layout wraps the page at runtime; check the page alone.
+				c := *d
+				c.Frontmatter.Layout = ""
+				check = &c
+			}
+			if err := engine.Check(check); err != nil {
 				errs = append(errs, err.Error())
 			}
 		case gox.EngineQuicktemplate, gox.EngineTempl:
@@ -147,13 +175,42 @@ func (SSRBuild) Execute(ctx context.Context, t *scheduler.Task, _ scheduler.Invo
 			return err
 		}
 	}
-	compiled, err := compileTSPages(ctx, t, pagesDir, tsPages, out)
+	compiled, err := compileTS(ctx, t, pagesDir, tsPages, templates, out)
 	if err != nil {
 		return err
 	}
 	for i := range man.Pages {
 		man.Pages[i].Compiled = compiled[strings.TrimPrefix(man.Pages[i].File, pagesDir+"/")]
 	}
+	// .ts pages: their options come from the compiled `page` export.
+	tsEngine := gox.NewTSEngine(os.DirFS(filepath.Join(dir, filepath.FromSlash(tsmap.OutDir))))
+	for _, f := range tsPageFiles {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
+		if err != nil {
+			return err
+		}
+		d, err := tsEngine.Parse(f, src)
+		if err != nil && !errors.Is(err, gox.ErrTSNotCompiled) {
+			return fmt.Errorf("ssr-build: %w", err)
+		}
+		rel := strings.TrimPrefix(f, pagesDir+"/")
+		d.ApplyDefaultLayout(rel, hasLayout)
+		fm := d.Frontmatter
+		if fm.Layout != "" && !hasLayout(fm.Layout) {
+			return fmt.Errorf("ssr-build: %s: unknown layout %q", f, fm.Layout)
+		}
+		entry := PageEntry{File: f, Route: RouteFor(rel), Engine: fm.Engine, Script: gox.ScriptTS,
+			SSR: fm.SSR, Layout: fm.Layout, WASM: fm.WASM, Platforms: fm.Platforms}
+		if err == nil {
+			entry.Compiled = tsmap.OutDir + "/" + gox.TSTemplateName(f) + ".js"
+		}
+		if prev, dup := routes[entry.Route]; dup {
+			return fmt.Errorf("ssr-build: %s: route %s is also served by %s", f, entry.Route, prev)
+		}
+		routes[entry.Route] = f
+		man.Pages = append(man.Pages, entry)
+	}
+	sort.SliceStable(man.Pages, func(i, j int) bool { return man.Pages[i].File < man.Pages[j].File })
 	data, err := json.MarshalIndent(man, "", "  ")
 	if err != nil {
 		return err
@@ -245,23 +302,45 @@ func sortedKeys[V any](m map[string]V) []string {
 	return out
 }
 
-// compileTSPages compiles `script: ts` pages with the native TypeScript 7.1
-// compiler into dist/ssr/ts/<page>.js, each prefixed with
-// gox.CompiledJSHeader, and returns the compiled file of each page (keyed by
+// tsTemplates lists the .ts templates (gox.IsTSTemplate) of the pages,
+// layouts and views directories, project-relative.
+func tsTemplates(dir string, subs ...string) ([]string, error) {
+	var out []string
+	for _, sub := range subs {
+		files, err := workspace.Glob(dir, []string{sub + "/**/*.ts"})
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			if gox.IsTSTemplate(f) {
+				out = append(out, f)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// compileTS compiles `script: ts` pages and .ts templates (project-relative)
+// with the native TypeScript 7.1 compiler into dist/ssr/ts. A page becomes
+// <page>.js, prefixed with gox.CompiledJSHeader; a template becomes its own
+// path with .js, and dist/ssr/ts/manifest.json records the hash of its
+// source. It returns the compiled file of each `script: ts` page (keyed by
 // pagesDir-relative path).
-func compileTSPages(ctx context.Context, t *scheduler.Task, pagesDir string, pages map[string]*gox.Document, out io.Writer) (map[string]string, error) {
+func compileTS(ctx context.Context, t *scheduler.Task, pagesDir string, pages map[string]*gox.Document, templates []string, out io.Writer) (map[string]string, error) {
 	compiled := map[string]string{}
 	dir := t.Project.Dir
 	outDir := filepath.Join(dir, filepath.FromSlash(tsmap.OutDir))
-	if len(pages) == 0 {
+	if len(pages) == 0 && len(templates) == 0 {
 		return compiled, os.RemoveAll(outDir)
 	}
+	what := fmt.Sprintf("%d `script: ts` page(s) and %d .ts template(s)", len(pages), len(templates))
 	tsc, err := tscCommand(ctx, out, true)
 	if errors.Is(err, ErrTscNotAvailable) {
 		// Previously compiled JavaScript is kept: the runtime only uses a file
-		// whose header matches the current .gox source, so unchanged pages
-		// keep working and changed ones report that they need compiling.
-		fmt.Fprintf(out, "typescript: %d `script: ts` page(s) not compiled (pages changed since the last compile return an error until compiled): %v\n", len(pages), err)
+		// whose source hash matches, so unchanged templates keep working and
+		// changed ones report that they need compiling.
+		fmt.Fprintf(out, "typescript: %s not compiled (files changed since the last compile return an error until compiled): %v\n", what, err)
 		return compiled, nil
 	}
 	if err != nil {
@@ -273,6 +352,16 @@ func compileTSPages(ctx context.Context, t *scheduler.Task, pagesDir string, pag
 	proj, err := (&tsSources{pages: pages}).project(dir, pagesDir)
 	if err != nil {
 		return nil, err
+	}
+	man := gox.TSManifest{Compiler: TscIdentity(ctx), Sources: map[string]string{}}
+	for _, f := range templates {
+		abs := filepath.Join(dir, filepath.FromSlash(f))
+		src, err := os.ReadFile(abs)
+		if err != nil {
+			return nil, err
+		}
+		proj.Files = append(proj.Files, abs)
+		man.Sources[f] = gox.TSHash(src)
 	}
 	diags, err := proj.Compile(ctx, tsc, true)
 	if err != nil {
@@ -300,10 +389,17 @@ func compileTSPages(ctx context.Context, t *scheduler.Task, pagesDir string, pag
 		}
 		compiled[rel] = tsmap.OutDir + "/" + rel + ".js"
 	}
-	// The emitted copies of the generated modules are no longer needed.
+	// The emitted copies of the generated page modules are no longer needed.
 	if err := os.RemoveAll(filepath.Join(outDir, "dist")); err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(out, "typescript %s: compiled %d `script: ts` page(s) to %s\n", TscVersionLabel, len(pages), tsmap.OutDir)
+	data, err := json.MarshalIndent(man, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(outDir, gox.TSManifestFile), append(data, '\n'), 0o644); err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(out, "typescript %s: compiled %s to %s\n", TscVersionLabel, what, tsmap.OutDir)
 	return compiled, nil
 }

@@ -32,7 +32,7 @@ var (
 	ErrScriptMismatch = errors.New("gox: `script: ts` pages run on the goja runtime (gox.NewGoja), not on a Go template engine")
 	// ErrTSNotCompiled is returned when a `script: ts` page has no compiled
 	// JavaScript, or JavaScript built from a different version of the page.
-	ErrTSNotCompiled = errors.New("gox: `script: ts` page needs compiled JavaScript: run `garmi run ssr` (TypeScript 7.1 transpiles TS pages into dist/ssr/ts)")
+	ErrTSNotCompiled = errors.New("gox: TypeScript template needs compiled JavaScript: run `garmi run ssr` (it compiles .ts templates and `script: ts` pages into dist/ssr/ts)")
 	// ErrUnsupported is returned for template constructs an engine cannot express.
 	ErrUnsupported = errors.New("gox: unsupported construct")
 )

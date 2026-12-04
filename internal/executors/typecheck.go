@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
@@ -80,7 +81,16 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 			layouts[rel] = d
 		}
 	}
-	hasLayout := func(name string) bool { _, ok := layouts[name]; return ok }
+	layoutsDir := t.Option("layouts", "layouts")
+	templates, err := tsTemplates(dir, layoutsDir)
+	if err != nil {
+		return err
+	}
+	tsLayouts := map[string]bool{}
+	for _, f := range templates {
+		tsLayouts[gox.TSTemplateName(strings.TrimPrefix(f, layoutsDir+"/"))] = true
+	}
+	hasLayout := func(name string) bool { _, ok := layouts[name]; return ok || tsLayouts[name] }
 	for f, d := range docs {
 		for _, sub := range []string{t.Option("pages", "pages"), t.Option("views", "views")} {
 			if rel, ok := cutDir(f, sub); ok {
@@ -92,6 +102,12 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 	for _, f := range sortedKeys(docs) {
 		d := docs[f]
 		if d.Frontmatter.Engine == gox.EngineScriggo && d.Frontmatter.Script == gox.ScriptGo {
+			if tsLayouts[d.Frontmatter.Layout] {
+				// A .ts layout wraps the page at runtime; check the page alone.
+				c := *d
+				c.Frontmatter.Layout = ""
+				d = &c
+			}
 			if err := engine.Check(d); err != nil {
 				parseErrs = append(parseErrs, err)
 			}
@@ -102,7 +118,7 @@ func (Typecheck) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.I
 	}
 	fmt.Fprintf(out, ".gox: %d file(s) ok\n", len(goxFiles))
 
-	src, err := collectTS(dir, docs)
+	src, err := collectTS(dir, docs, t.Option("pages", "pages"), t.Option("layouts", "layouts"), t.Option("views", "views"))
 	if err != nil {
 		return err
 	}

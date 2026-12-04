@@ -36,6 +36,8 @@ const (
 	ConfigFile = "dist/ts/tsconfig.json"
 	// DeclFile declares the "garmi" module (gox.TSDeclarations).
 	DeclFile = "dist/ts/garmi.d.ts"
+	// OtherConfigFile checks the project's other .ts files (Project.Other).
+	OtherConfigFile = "dist/ts/tsconfig.other.json"
 	// OutDir receives the compiled CommonJS modules.
 	OutDir = "dist/ssr/ts"
 )
@@ -72,8 +74,13 @@ type Project struct {
 	// Dir is the absolute project directory.
 	Dir   string
 	Pages []*Page
-	// Files are absolute paths of the project's .ts files.
+	// Files are absolute paths of the .ts files that run on the server: .ts
+	// templates and what they import. They are compiled for goja.
 	Files []string
+	// Other are absolute paths of the project's other .ts files (browser
+	// code, generated client types). They are only type-checked, with the
+	// ES2022 and DOM declarations, in a second program.
+	Other []string
 }
 
 // Config is the tsconfig.json Garmi compiles with. Templates run in goja,
@@ -120,6 +127,32 @@ func (p *Project) Config() ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// OtherConfig is the tsconfig.json of Project.Other: strict, ES2022 with the
+// DOM, bundler module resolution, check only.
+func (p *Project) OtherConfig() ([]byte, error) {
+	cfgDir := filepath.Join(p.Dir, filepath.FromSlash(filepath.Dir(OtherConfigFile)))
+	var files []string
+	for _, f := range p.Other {
+		r, err := filepath.Rel(cfgDir, f)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, filepath.ToSlash(r))
+	}
+	sort.Strings(files)
+	b, err := json.MarshalIndent(map[string]any{
+		"compilerOptions": map[string]any{
+			"strict": true, "noEmit": true, "skipLibCheck": true,
+			"target": "es2022", "module": "esnext", "moduleResolution": "bundler",
+		},
+		"files": files,
+	}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
 // Write writes the generated page modules, the "garmi" declarations and
 // tsconfig.json. Modules of pages that no longer exist are removed.
 func (p *Project) Write() error {
@@ -144,7 +177,20 @@ func (p *Project) Write() error {
 	if err != nil {
 		return err
 	}
-	return write(filepath.Join(p.Dir, filepath.FromSlash(ConfigFile)), cfg)
+	if err := write(filepath.Join(p.Dir, filepath.FromSlash(ConfigFile)), cfg); err != nil {
+		return err
+	}
+	other := filepath.Join(p.Dir, filepath.FromSlash(OtherConfigFile))
+	if len(p.Other) == 0 {
+		if err := os.Remove(other); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if cfg, err = p.OtherConfig(); err != nil {
+		return err
+	}
+	return write(other, cfg)
 }
 
 // Emitted returns the absolute path of the JavaScript compiled from a
@@ -158,15 +204,36 @@ func (p *Project) Emitted(src string) string {
 }
 
 // Compile writes the project (Write) and runs `tsc -p dist/ts/tsconfig.json
-// --pretty false`, with --noEmit unless emit is set. tsc is the command
-// that runs the compiler. It returns the diagnostics in .gox and .ts
-// coordinates; with errors, nothing is emitted (noEmitOnError).
+// --pretty false`, with --noEmit unless emit is set; when checking, Other is
+// checked too, with its own tsconfig. tsc is the command that runs the
+// compiler. It returns the diagnostics in .gox and .ts coordinates; with
+// errors, nothing is emitted (noEmitOnError).
 func (p *Project) Compile(ctx context.Context, tsc []string, emit bool) ([]Diagnostic, error) {
 	if err := p.Write(); err != nil {
 		return nil, err
 	}
-	args := append(append([]string{}, tsc[1:]...), "-p", filepath.FromSlash(ConfigFile), "--pretty", "false")
-	if !emit {
+	var diags []Diagnostic
+	if len(p.Pages) > 0 || len(p.Files) > 0 {
+		d, err := p.run(ctx, tsc, ConfigFile, !emit)
+		if err != nil {
+			return nil, err
+		}
+		diags = d
+	}
+	if !emit && len(p.Other) > 0 {
+		d, err := p.run(ctx, tsc, OtherConfigFile, false)
+		if err != nil {
+			return nil, err
+		}
+		diags = append(diags, d...)
+		sortDiagnostics(diags)
+	}
+	return diags, nil
+}
+
+func (p *Project) run(ctx context.Context, tsc []string, config string, noEmit bool) ([]Diagnostic, error) {
+	args := append(append([]string{}, tsc[1:]...), "-p", filepath.FromSlash(config), "--pretty", "false")
+	if noEmit {
 		args = append(args, "--noEmit")
 	}
 	cmd := exec.CommandContext(ctx, tsc[0], args...)
@@ -247,6 +314,11 @@ func ParseDiagnostics(output, dir string, pages []*Page) []Diagnostic {
 			out[len(out)-1].Message += "\n" + strings.TrimRight(line, " \t")
 		}
 	}
+	sortDiagnostics(out)
+	return out
+}
+
+func sortDiagnostics(out []Diagnostic) {
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].File != out[j].File {
 			return out[i].File < out[j].File
@@ -256,7 +328,6 @@ func ParseDiagnostics(output, dir string, pages []*Page) []Diagnostic {
 		}
 		return out[i].Col < out[j].Col
 	})
-	return out
 }
 
 // locate fills the file and position of d; line and col are tsc's 1-based

@@ -18,6 +18,8 @@ import (
 
 	"github.com/fessalonline/garmi/internal/scheduler"
 	"github.com/fessalonline/garmi/internal/workspace"
+	"github.com/fessalonline/garmi/pkg/gox"
+	"github.com/fessalonline/garmi/pkg/mvc"
 )
 
 func writeFiles(t *testing.T, files map[string]string) string {
@@ -183,7 +185,7 @@ func TestTypecheckTypeScript(t *testing.T) {
 	t.Setenv(NoTypecheckEnv, "1")
 	out, err := run(nil)
 	require.NoError(t, err)
-	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s) with 1 <script lang=\"ts\"> block(s) and 1 .ts file(s) (--no-typecheck)")
+	assert.Contains(t, out, "typescript: skipped 1 `script: ts` page(s) with 1 <script lang=\"ts\"> block(s), 0 .ts template(s) and 1 other .ts file(s) (--no-typecheck)")
 	t.Setenv(NoTypecheckEnv, "")
 
 	// Without the native compiler (no GARMI_TSC, no cached build, no go to
@@ -281,4 +283,100 @@ func TestFingerprintChangesWithContent(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a // edit"), 0o644))
 	f3, _ := Fingerprint([]string{dir}, pats)
 	assert.NotEqual(t, f1, f3)
+}
+
+// noTsc makes the native compiler unavailable for the test.
+func noTsc(t *testing.T) {
+	t.Helper()
+	origLook, origCache := LookPath, ToolCacheDir
+	t.Cleanup(func() { LookPath, ToolCacheDir = origLook, origCache })
+	LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	cache := t.TempDir()
+	ToolCacheDir = func() (string, error) { return cache, nil }
+	t.Setenv(TscEnv, "")
+}
+
+const tsPage = `import { html, url, type SafeHTML, type PageOptions } from "garmi";
+import { shout } from "../lib/fmt";
+export const page = { platforms: ["web", "ios"] } satisfies PageOptions;
+export default function render(p: { title: string }): SafeHTML {
+  return html` + "`<h1>${shout(p.title)}</h1><a href=\"${url(\"/x\")}\">x</a>`" + `;
+}
+`
+
+const tsLayout = `import { html, type SafeHTML } from "garmi";
+export default function layout(p: { title: string }, content: SafeHTML): SafeHTML {
+  return html` + "`<main title=\"${p.title}\">${content}</main>`" + `;
+}
+`
+
+func TestSSRBuildTSTemplates(t *testing.T) {
+	files := map[string]string{
+		"pages/index.ts":       tsPage,
+		"pages/about.gox":      "<p>{{ title }}</p>\n",
+		"layouts/main.ts":      tsLayout,
+		"lib/fmt.ts":           "export function shout(s: string): string { return s.toUpperCase(); }\n",
+		"views/x/props.gen.ts": "export interface P { a: string }\n",
+	}
+	readManifest := func(dir string) Manifest {
+		b, err := os.ReadFile(filepath.Join(dir, "dist/ssr/manifest.json"))
+		require.NoError(t, err)
+		var man Manifest
+		require.NoError(t, json.Unmarshal(b, &man))
+		return man
+	}
+
+	t.Run("without a compiler", func(t *testing.T) {
+		noTsc(t)
+		dir := writeFiles(t, files)
+		var out bytes.Buffer
+		require.NoError(t, SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out))
+		assert.Contains(t, out.String(), "0 `script: ts` page(s) and 2 .ts template(s) not compiled")
+		man := readManifest(dir)
+		assert.Equal(t, []string{"main"}, man.Layouts)
+		require.Len(t, man.Pages, 2)
+		assert.Equal(t, PageEntry{File: "pages/about.gox", Route: "/about", Engine: gox.EngineScriggo, Script: gox.ScriptGo, SSR: true, Layout: "main", Platforms: []gox.Platform{gox.PlatformWeb}}, man.Pages[0])
+		assert.Equal(t, "/", man.Pages[1].Route)
+		assert.Equal(t, "main", man.Pages[1].Layout)
+		assert.Empty(t, man.Pages[1].Compiled)
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pages/index.gox"), []byte("x"), 0o644))
+		err := SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
+		assert.ErrorContains(t, err, "route / is also served by pages/index.gox")
+		require.NoError(t, os.Remove(filepath.Join(dir, "pages/index.gox")))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "layouts/main.gox"), []byte("{{ Content() }}"), 0o644))
+		err = SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
+		assert.ErrorContains(t, err, `layout "main" is both layouts/main.gox and layouts/main.ts`)
+	})
+
+	t.Run("with the compiler", func(t *testing.T) {
+		tsc := os.Getenv(TscEnv)
+		if tsc == "" {
+			t.Skip("set GARMI_TSC to a TypeScript 7.1 native build to run the compiler")
+		}
+		dir := writeFiles(t, files)
+		var out bytes.Buffer
+		require.NoError(t, SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out), out.String())
+		man := readManifest(dir)
+		assert.Equal(t, "dist/ssr/ts/pages/index.js", man.Pages[1].Compiled)
+		assert.Equal(t, []gox.Platform{gox.PlatformWeb, gox.PlatformIOS}, man.Pages[1].Platforms)
+
+		// The compiled tree renders through mvc.
+		v, err := mvc.Load(os.DirFS(dir), mvc.Options{Globals: map[string]any{"title": (*string)(nil)}, CompiledTS: os.DirFS(filepath.Join(dir, "dist/ssr/ts"))})
+		require.NoError(t, err)
+		require.Empty(t, v.Warnings)
+		var html bytes.Buffer
+		for _, p := range v.Pages {
+			if p.Route == "/" {
+				require.NoError(t, p.Template.Render(context.Background(), &html, map[string]any{"title": "a<b"}))
+			}
+		}
+		assert.Equal(t, `<main title="a&lt;b"><h1>A&lt;B</h1><a href="/x">x</a></main>`, html.String())
+
+		// A type error fails the build with the .ts position.
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "pages/index.ts"), []byte(strings.Replace(tsPage, "shout(p.title)", "shout(p.nope)", 1)), 0o644))
+		err = SSRBuild{}.Execute(context.Background(), task(dir, nil), scheduler.Invocation{}, &out)
+		assert.ErrorContains(t, err, "pages/index.ts:5:")
+		assert.ErrorContains(t, err, "Property 'nope' does not exist")
+	})
 }

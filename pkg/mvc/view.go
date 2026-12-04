@@ -42,10 +42,11 @@ type Options struct {
 	// Layout, when set, replaces the layout of every page that declares one
 	// (mobile builds use their mobile layout, e.g. "mobile").
 	Layout string
-	// CompiledTS holds the JavaScript the ssr-build executor compiles from
-	// `script: ts` pages (dist/ssr/ts), at "<page path>.js" relative to the
-	// pages directory. A TS page without it is served as an error and listed
-	// in Views.Warnings.
+	// CompiledTS holds the JavaScript the ssr-build executor compiles
+	// (dist/ssr/ts): `script: ts` pages at "<page path>.js" relative to the
+	// pages directory, and .ts templates at their own path with .js, listed
+	// in its manifest.json. A TS page, view or layout without it (or with a
+	// stale one) is served as an error and listed in Views.Warnings.
 	CompiledTS fs.FS
 	// Reload re-reads pages, layouts and CompiledTS when they change (at most
 	// every 200ms) and serves new pages without a restart. For development
@@ -128,24 +129,35 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 	if opts.Platform == "" {
 		opts.Platform = gox.PlatformWeb
 	}
-	layouts, err := parseDir(fsys, opts.LayoutsDir, true)
+	v := &Views{fsys: fsys, opts: opts}
+	l := &loader{v: v, ts: gox.NewTSEngine(opts.CompiledTS), notCompiled: map[*gox.Document]error{}, tsLayouts: map[string]gox.Layout{}}
+	layouts, err := l.parseDir(opts.LayoutsDir, true)
 	if err != nil {
 		return nil, err
 	}
-	byName := map[string]*gox.Document{}
-	for rel, d := range layouts {
-		byName[strings.TrimSuffix(rel, ".gox")] = d
+	l.layouts = map[string]*gox.Document{}
+	goxLayouts := map[string]*gox.Document{}
+	for _, rel := range sortedKeys(layouts) {
+		d := layouts[rel]
+		name := gox.TSTemplateName(rel)
+		if prev, dup := l.layouts[name]; dup {
+			return nil, fmt.Errorf("mvc: layout %q is both %s and %s", name, prev.Name, d.Name)
+		}
+		l.layouts[name] = d
+		if !gox.IsTSTemplate(d.Name) {
+			goxLayouts[name] = d
+		}
 	}
-	pages, err := parseDir(fsys, opts.PagesDir, false)
+	l.goxLayouts = goxLayouts
+	pages, err := l.parseDir(opts.PagesDir, false)
 	if err != nil {
 		return nil, err
 	}
-	hasLayout := func(name string) bool { _, ok := byName[name]; return ok }
 	for rel, d := range pages {
-		d.ApplyDefaultLayout(rel, hasLayout)
+		d.ApplyDefaultLayout(rel, l.hasLayout)
 	}
 	if opts.Layout != "" {
-		if _, ok := byName[opts.Layout]; !ok {
+		if !l.hasLayout(opts.Layout) {
 			return nil, fmt.Errorf("mvc: layout %q not found in %s", opts.Layout, opts.LayoutsDir)
 		}
 		for _, d := range pages {
@@ -154,14 +166,7 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 			}
 		}
 	}
-	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: byName, Globals: withIslands(opts.Globals)})
-	ts := gox.NewGoja(gox.GojaOptions{Layouts: engine, CompiledJS: func(d *gox.Document) ([]byte, error) {
-		if opts.CompiledTS == nil {
-			return nil, fs.ErrNotExist
-		}
-		return fs.ReadFile(opts.CompiledTS, strings.TrimPrefix(d.Name, opts.PagesDir+"/")+".js")
-	}})
-	v := &Views{fsys: fsys, opts: opts}
+	engine := gox.NewScriggo(gox.ScriggoOptions{Layouts: goxLayouts, Globals: withIslands(opts.Globals)})
 	seen := map[string]string{}
 	for _, rel := range sortedKeys(pages) {
 		d := pages[rel]
@@ -173,35 +178,125 @@ func load(fsys fs.FS, opts Options) (*Views, error) {
 			return nil, fmt.Errorf("mvc: %s and %s both map to route %s", prev, rel, route)
 		}
 		seen[route] = rel
-		var t gox.Template
-		if d.Frontmatter.Script == gox.ScriptTS {
-			t, err = ts.Compile(d)
-			if errors.Is(err, gox.ErrTSNotCompiled) {
-				v.Warnings = append(v.Warnings, err.Error())
-				t, err = errTemplate{err}, nil
-			}
-		} else {
-			t, err = engine.Compile(d)
-		}
+		t, err := l.compile(d, engine)
 		if err != nil {
 			return nil, err
 		}
 		v.Pages = append(v.Pages, &Page{File: rel, Route: route, Doc: d, Template: t})
 	}
-	if err := v.loadViews(byName); err != nil {
+	if err := l.loadViews(); err != nil {
 		return nil, err
 	}
 	return v, nil
 }
 
+// loader compiles the pages, views and layouts of one Load.
+type loader struct {
+	v  *Views
+	ts *gox.TSEngine
+	// layouts maps a layout name to its .gox or .ts document; goxLayouts
+	// holds the .gox ones, which Scriggo composes itself.
+	layouts, goxLayouts map[string]*gox.Document
+	// notCompiled records .ts templates whose compiled JavaScript is
+	// missing or stale.
+	notCompiled map[*gox.Document]error
+	tsLayouts   map[string]gox.Layout
+}
+
+func (l *loader) hasLayout(name string) bool { _, ok := l.layouts[name]; return ok }
+
+// compile compiles a page or view with its layout. engine compiles .gox
+// documents and .gox layouts; .ts templates and .ts layouts run on goja
+// and are composed with gox.WithLayout.
+func (l *loader) compile(d *gox.Document, engine *gox.Scriggo) (gox.Template, error) {
+	if err := l.notCompiled[d]; err != nil {
+		return l.warn(err), nil
+	}
+	name := d.Frontmatter.Layout
+	var layout *gox.Document
+	if name != "" {
+		ld, ok := l.layouts[name]
+		if !ok {
+			return nil, &gox.Error{File: d.Name, Line: 1, Msg: fmt.Sprintf("unknown layout %q", name)}
+		}
+		layout = ld
+	}
+	tsLayout := layout != nil && gox.IsTSTemplate(layout.Name)
+	var (
+		t   gox.Template
+		err error
+	)
+	switch {
+	case gox.IsTSTemplate(d.Name):
+		t, err = l.ts.Compile(d)
+	default:
+		doc := d
+		if tsLayout {
+			// Scriggo knows only .gox layouts; the .ts layout wraps the result.
+			c := *d
+			c.Frontmatter.Layout = ""
+			doc = &c
+		}
+		if d.Frontmatter.Script == gox.ScriptTS {
+			t, err = gox.NewGoja(gox.GojaOptions{Layouts: engine, CompiledJS: l.compiledJS}).Compile(doc)
+			if errors.Is(err, gox.ErrTSNotCompiled) {
+				return l.warn(err), nil
+			}
+		} else {
+			t, err = engine.Compile(doc)
+		}
+		if err != nil || !tsLayout {
+			return t, err
+		}
+	}
+	if err != nil || layout == nil {
+		return t, err
+	}
+	if !tsLayout {
+		lt, err := engine.CompileLayout(layout)
+		if err != nil {
+			return nil, err
+		}
+		return gox.WithLayout(t, gox.ScriggoLayout(lt)), nil
+	}
+	if err := l.notCompiled[layout]; err != nil {
+		return l.warn(fmt.Errorf("%s: layout %w", d.Name, err)), nil
+	}
+	lt, ok := l.tsLayouts[name]
+	if !ok {
+		c, err := l.ts.Compile(layout)
+		if err != nil {
+			return nil, err
+		}
+		lt = c
+		l.tsLayouts[name] = lt
+	}
+	return gox.WithLayout(t, lt), nil
+}
+
+// compiledJS reads the JavaScript of a `script: ts` page.
+func (l *loader) compiledJS(d *gox.Document) ([]byte, error) {
+	if l.v.opts.CompiledTS == nil {
+		return nil, fs.ErrNotExist
+	}
+	return fs.ReadFile(l.v.opts.CompiledTS, strings.TrimPrefix(d.Name, l.v.opts.PagesDir+"/")+".js")
+}
+
+// warn records a template that cannot render until it is compiled.
+func (l *loader) warn(err error) gox.Template {
+	l.v.Warnings = append(l.v.Warnings, err.Error())
+	return errTemplate{err}
+}
+
 // loadViews compiles ViewsDir. Each view gets the app Globals plus the Vars
 // of the ViewSet whose Dir contains it.
-func (v *Views) loadViews(layouts map[string]*gox.Document) error {
+func (l *loader) loadViews() error {
+	v := l.v
 	v.Views = map[string]*Page{}
 	if v.opts.Platform != gox.PlatformWeb {
 		return nil // views are web-only; mobile builds share pages/, not views/
 	}
-	docs, err := parseDir(v.fsys, v.opts.ViewsDir, true)
+	docs, err := l.parseDir(v.opts.ViewsDir, true)
 	if err != nil {
 		return err
 	}
@@ -233,17 +328,17 @@ func (v *Views) loadViews(layouts map[string]*gox.Document) error {
 		for k, decl := range sets[dir].Vars {
 			globals[k] = decl
 		}
-		e := gox.NewScriggo(gox.ScriggoOptions{Layouts: layouts, Globals: globals})
+		e := gox.NewScriggo(gox.ScriggoOptions{Layouts: l.goxLayouts, Globals: globals})
 		engines[dir] = e
 		return e
 	}
-	hasLayout := func(name string) bool { _, ok := layouts[name]; return ok }
+	seen := map[string]string{}
 	for _, rel := range sortedKeys(docs) {
 		d := docs[rel]
-		if d.Frontmatter.Script == gox.ScriptTS {
-			return fmt.Errorf("mvc: view %s: `script: ts` is supported for pages only", rel)
+		if !gox.IsTSTemplate(rel) && d.Frontmatter.Script == gox.ScriptTS {
+			return fmt.Errorf("mvc: view %s: `script: ts` is supported for pages only; write a .ts view instead", rel)
 		}
-		d.ApplyDefaultLayout(rel, hasLayout)
+		d.ApplyDefaultLayout(rel, l.hasLayout)
 		dir := ""
 		for sd := range sets {
 			if strings.HasPrefix(rel, sd+"/") && len(sd) > len(dir) {
@@ -253,11 +348,15 @@ func (v *Views) loadViews(layouts map[string]*gox.Document) error {
 		if dir == "" && v.opts.OnlyViewSets {
 			continue
 		}
-		t, err := engineFor(dir).Compile(d)
+		name := gox.TSTemplateName(rel)
+		if prev, dup := seen[name]; dup {
+			return fmt.Errorf("mvc: view %q is both %s and %s", name, prev, rel)
+		}
+		seen[name] = rel
+		t, err := l.compile(d, engineFor(dir))
 		if err != nil {
 			return err
 		}
-		name := strings.TrimSuffix(rel, ".gox")
 		v.Views[name] = &Page{File: rel, Doc: d, Template: t}
 	}
 	return nil
@@ -277,20 +376,35 @@ func hasPlatform(ps []gox.Platform, p gox.Platform) bool {
 	return false
 }
 
-func parseDir(fsys fs.FS, dir string, optional bool) (map[string]*gox.Document, error) {
+// parseDir parses the .gox files and loads the .ts templates of dir, keyed
+// by their path relative to dir. A .ts template that is not compiled is
+// recorded in l.notCompiled.
+func (l *loader) parseDir(dir string, optional bool) (map[string]*gox.Document, error) {
 	out := map[string]*gox.Document{}
-	err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(l.v.fsys, dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || path.Ext(p) != ".gox" {
+		if d.IsDir() {
 			return nil
 		}
-		src, err := fs.ReadFile(fsys, p)
+		isTS := gox.IsTSTemplate(p)
+		if path.Ext(p) != ".gox" && !isTS {
+			return nil
+		}
+		src, err := fs.ReadFile(l.v.fsys, p)
 		if err != nil {
 			return err
 		}
-		doc, err := gox.Parse(p, src)
+		var doc *gox.Document
+		if isTS {
+			doc, err = l.ts.Parse(p, src)
+			if errors.Is(err, gox.ErrTSNotCompiled) {
+				l.notCompiled[doc], err = err, nil
+			}
+		} else {
+			doc, err = gox.Parse(p, src)
+		}
 		if err != nil {
 			return err
 		}
@@ -311,9 +425,9 @@ var dynamicSeg = regexp.MustCompile(`^\[([A-Za-z_][A-Za-z0-9_]*)\]$`)
 
 // RouteFor maps a page path relative to the pages directory to its route:
 // "index.gox" -> "/", "users/index.gox" -> "/users",
-// "users/[id].gox" -> "/users/:id".
+// "users/[id].gox" or "users/[id].ts" -> "/users/:id".
 func RouteFor(rel string) string {
-	rel = strings.TrimSuffix(rel, ".gox")
+	rel = gox.TSTemplateName(rel)
 	segs := strings.Split(rel, "/")
 	if segs[len(segs)-1] == "index" {
 		segs = segs[:len(segs)-1]

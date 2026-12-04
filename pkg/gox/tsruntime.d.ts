@@ -2,9 +2,10 @@
 // `garmi run ssr` and `garmi run typecheck` write this file to
 // dist/ts/garmi.d.ts; the goja runtime provides the implementation.
 declare module "garmi" {
-  /** HTML inserted as is: the result of html`…` or raw(). */
+  const safe: unique symbol;
+  /** HTML inserted as is: the result of html`…` or raw(). Only those create it. */
   export interface SafeHTML {
-    readonly __html: string;
+    readonly [safe]: true;
   }
   /**
    * html is a tagged template that HTML-escapes every interpolated value
@@ -18,6 +19,10 @@ declare module "garmi" {
   export function raw(s: string): SafeHTML;
   /** url returns s if it is an http, https, mailto, relative or # URL, and "#" otherwise. */
   export function url(s: string): string;
+  /** A page or view: export default function render(p: Props): SafeHTML. */
+  export type Render<P> = (props: P) => SafeHTML;
+  /** A layout: export default function layout(p: Props, content: SafeHTML): SafeHTML. */
+  export type Layout<P> = (props: P, content: SafeHTML) => SafeHTML;
   /** PageOptions are the frontmatter of a .ts page: export const page = {…} satisfies PageOptions. */
   export interface PageOptions {
     /** The layout to render inside, or "none". Default: the folder's layout, then "main". */

@@ -31,8 +31,9 @@ import (
 //     an HMR client to HTML responses and serves Server-Sent Events at
 //     /__garmi/hmr: "reload" after a .gox page, layout, island or app
 //     restart, "css" after a stylesheet change.
-//   - .gox changes also re-run the ssr-build executor (manifest, TypeScript
-//     page compilation, quicktemplate/templ code generation).
+//   - .gox changes, and changes to .ts templates in pages/, layouts/ and
+//     views/, also re-run the ssr-build executor (manifest, TypeScript
+//     compilation, quicktemplate/templ code generation).
 //   - With TinyGo, islands/<name> are rebuilt into dist/wasm on change.
 //   - Output of every process is streamed with a colored project prefix.
 //
@@ -183,7 +184,7 @@ func (d DevServe) Execute(ctx context.Context, t *scheduler.Task, inv scheduler.
 	go func() {
 		defer wg.Done()
 		ssrTask := &scheduler.Task{Project: t.Project, Name: "ssr", Config: workspace.TaskConfig{Executor: "ssr-build"}, WorkspaceRoot: t.WorkspaceRoot}
-		pollChanges(ctx, dir, []string{"pages/**/*.gox", "layouts/**/*.gox"}, poll, func(changed []string) {
+		pollChanges(ctx, dir, []string{"pages/**/*.gox", "layouts/**/*.gox", "pages/**/*.ts", "layouts/**/*.ts", "views/**/*.ts", "!**/*.d.ts", "!**/*.gen.ts"}, poll, func(changed []string) {
 			fmt.Fprintf(log, "changed %s\n", strings.Join(changed, ", "))
 			if inv, err := (SSRBuild{}).Prepare(ctx, ssrTask); err != nil {
 				fmt.Fprintf(log, "ssr: %v\n", err)

@@ -270,6 +270,34 @@ and expressions refer to it (`{{ p.Title }}`). Scriggo-only constructs (`extends
 by the native TypeScript 7.1 compiler (§7), is documented as **slower**, and is **excluded from
 performance-sensitive pages**. TS lives in `<script lang="ts">` blocks.
 
+**`.ts` templates** ([ADR 0008](docs/adr/0008-typescript-templates-on-the-native-compiler.md))
+are the other TypeScript option: a page, view or layout written as a plain TypeScript module
+next to the `.gox` files (`pages/users/[id].ts` → `GET /users/:id`).
+
+```ts
+import { html, type SafeHTML, type PageOptions } from "garmi";
+export const page = { layout: "admin" } satisfies PageOptions; // optional; the frontmatter keys
+export default function render(p: Props): SafeHTML {           // a layout: (p, content) => SafeHTML
+  return html`<h1>${p.title}</h1>`;
+}
+```
+
+- `html` is a tagged template that HTML-escapes every value, quotes included, so values are safe
+  in text and quoted attributes. Nested `html` results and arrays of them are inserted as is;
+  only `html` and `raw()` create such values, so data cannot impersonate them. `url()` passes
+  `http`, `https`, `mailto` and relative URLs and turns anything else into `#`. Escaping is not
+  contextual like Scriggo's: never interpolate into unquoted attributes, `<script>` or `<style>`.
+- Imports: `"garmi"` and relative paths only (no npm packages, no `node_modules`).
+- Template variables reach the module as JSON (`encoding/json`), so `json` tags apply; function
+  values such as `island` are left out.
+- `.ts` and `.gox` mix freely: a `.ts` page may use a `.gox` layout and the reverse. A layout
+  name, view name or route defined in both languages is an error.
+- `garmi run ssr` compiles them (§7) into `dist/ssr/ts/<path>.js` with
+  `dist/ssr/ts/manifest.json`, which holds the SHA-256 of each source. `mvc.Load` refuses a
+  missing or stale entry (`ErrTSNotCompiled`, listed in `Views.Warnings`), and `garmi run
+  serve` recompiles on change. Like `script: ts`, they render on goja and are slower than
+  Scriggo.
+
 ---
 
 ## 6. SSR, islands and WASM pipeline
@@ -326,6 +354,10 @@ variables and their Go types in a `var Views = mvc.ViewSet{Dir: "products", Vars
 collects the sets into `ViewSets()`, and the web composition root loads views before `Build`
 and injects `*mvc.Views` (an external) into controllers. Views are web-only: mobile builds skip
 `views/`. Tests pass `OnlyViewSets: true` to compile just the views they declare.
+
+A view may also be a `.ts` template (§5), `views/products/show.ts`, rendered by the same
+`views.Render(…, "products/show", …)`. Its data still comes from the ViewSet's Go types, as
+JSON; the view declares the matching props interface.
 
 Web apps wrap their router in Go's `http.CrossOriginProtection`, which rejects cross-origin
 POST, PUT and DELETE requests (CSRF) using `Sec-Fetch-Site` and `Origin`. Forms use GET and
