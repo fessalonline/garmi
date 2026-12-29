@@ -43,3 +43,6 @@ in sync with the workspace.
 
 Decisions that change the architecture are recorded as ADRs in [`adr/`](adr/). Once accepted,
 an ADR's outcome is folded into `project.md`.
+
+[`frontend/`](frontend/README.md) specifies `.gtx`, a proposed replacement for `.gox`. It is not
+implemented and has no accepted ADR yet, so `.gox` (§5) remains the frontend.

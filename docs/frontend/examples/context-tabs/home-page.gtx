@@ -1,0 +1,18 @@
+<!-- pages/home-page.gtx — parent page usage -->
+<template>
+  <Tabs [defaultTab]="'profile'" client:idle>
+    <yield-group $"nav">
+      <TabButton id="profile">Profile</TabButton>
+      <TabButton id="settings">Settings</TabButton>
+    </yield-group>
+
+    <yield-group $"panels">
+      <TabPanel id="profile"><p>Profile content</p></TabPanel>
+      <TabPanel id="settings"><p>Settings content</p></TabPanel>
+    </yield-group>
+  </Tabs>
+</template>
+
+<meta>
+  title: 'Home',
+</meta>

@@ -391,6 +391,8 @@ garmi mobile run --platform ios shop
   third-party module and tool, and what ADR 0009 replaced
 - [AI integration](docs/ai-integration.md)
 - [Architecture Decision Records](docs/adr/)
+- [`.gtx` frontend proposal](docs/frontend/README.md): a design for a future replacement of `.gox`;
+  not implemented, and not accepted until an ADR says so
 - [Launch checklist](docs/launch-checklist.md)
 - [API reference on pkg.go.dev](https://pkg.go.dev/github.com/fessalonline/garmi)
 

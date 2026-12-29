@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GTX Component Manifest",
+  "description": "One entry of the component manifest printed by gtx manifest and returned by the gtx.list.components and gtx.info.component MCP tools.",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string" },
+    "tag": { "type": "string", "pattern": "^[A-Z][a-zA-Z0-9]*$" },
+    "path": { "type": "string" },
+    "language": { "enum": ["ts", "go"] },
+    "role": { "enum": ["component", "page", "layout", "error"] },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "required": { "type": "boolean" },
+          "default": {}
+        },
+        "required": ["name", "type", "required"]
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" }
+        },
+        "required": ["name", "type"]
+      }
+    },
+    "yields": {
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "named": { "type": "array", "items": { "type": "string" } },
+        "scoped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slot": { "type": "string" },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "type": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "contexts": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "examples": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "required": ["name", "tag", "path", "language", "role", "inputs", "outputs", "yields"]
+}

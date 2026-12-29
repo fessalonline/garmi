@@ -1,0 +1,48 @@
+<script type="ts">
+import { input, signal, computed, output } from '@garmi/core';
+
+const title = input.required<string>();
+const step  = input<number>(1);
+const count = signal<number>(0);
+const doubled = computed(() => count() * 2);
+const changed = output<number>();
+
+function increment() {
+  count.update(n => n + step());
+  changed.emit(count());
+}
+
+function reset() {
+  count.set(0);
+  changed.emit(0);
+}
+</script>
+
+<template>
+  <div class="counter">
+    <h2>{{ title() }}</h2>
+    <p>Count: {{ count() }} | Doubled: {{ doubled() }}</p>
+    <div class="actions">
+      <button (click)="increment()">+{{ step() }}</button>
+      <button (click)="reset()">Reset</button>
+    </div>
+    <yield />
+  </div>
+</template>
+
+<style>
+  .counter {
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #ddd);
+  }
+  h2 { margin: 0 0 8px; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; }
+  button {
+    padding: 8px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    cursor: pointer;
+  }
+</style>

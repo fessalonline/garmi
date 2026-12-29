@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GTX File",
+  "description": "Structure of a parsed .gtx file, served by the MCP server as gtx://schema/gtx. See specs/02-file-format.md. The component manifest is manifest.schema.json.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "PascalCase name of the component, derived from filename.",
+      "type": "string"
+    },
+    "file": {
+      "description": "Relative path to the source .gtx file.",
+      "type": "string"
+    },
+    "role": {
+      "description": "Role of the component.",
+      "enum": ["component", "page", "layout", "error"]
+    },
+    "platform": {
+      "description": "Target platform override if applicable (D-013).",
+      "enum": ["default", "web", "android", "ios"],
+      "default": "default"
+    },
+    "client_only": {
+      "description": "True when the script is TypeScript or is marked client:only (D-008, D-017).",
+      "type": "boolean",
+      "default": false
+    },
+    "script": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "enum": ["ts", "go"]
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" },
+              "required": { "type": "boolean" },
+              "default_value": { "type": "string" }
+            },
+            "required": ["name", "type", "required"]
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "type": "string" }
+            },
+            "required": ["name", "type"]
+          }
+        },
+        "lifecycle": {
+          "description": "Declared lifecycle hooks (D-014).",
+          "type": "object",
+          "properties": {
+            "init": { "type": "boolean" },
+            "mounted": { "type": "boolean" },
+            "destroy": { "type": "boolean" }
+          }
+        }
+      },
+      "required": ["language"]
+    },
+    "template": {
+      "type": "object",
+      "properties": {
+        "yields": {
+          "description": "Map of defined yield slots (anonymous is keyed as '$default').",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "scoped_params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "type": { "type": "string" }
+                  },
+                  "required": ["name", "type"]
+                }
+              }
+            }
+          }
+        },
+        "components_used": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "scoped": { "type": "boolean" },
+        "global": { "type": "boolean" },
+        "uses_host": { "type": "boolean" },
+        "uses_deep": { "type": "boolean" }
+      }
+    },
+    "meta": {
+      "description": "Parsed contents of <meta> block (pages only).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "layout": { "type": "string" },
+        "guards": { "type": "array", "items": { "type": "string" } },
+        "cache": {
+          "type": "object",
+          "properties": {
+            "maxAge": { "type": "number" },
+            "swr": { "type": "number" }
+          },
+          "required": ["maxAge"]
+        },
+        "prerender": { "type": "boolean" },
+        "revalidate": { "type": "number" },
+        "redirect": { "type": "string" }
+      }
+    }
+  },
+  "required": ["name", "file", "role"]
+}

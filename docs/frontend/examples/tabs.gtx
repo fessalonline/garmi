@@ -1,0 +1,61 @@
+<!-- Tabs driven by named scoped yields: the consumer renders nav and panels. -->
+<script type="go">
+import "github.com/fessalonline/garmi/pkg/gtx"
+
+var defaultTab = gtx.Input[string]("")
+var active     = gtx.Signal[string]("")
+var tabChanged = gtx.Output[string]()
+
+func initComponent() {
+  active.Set(defaultTab.Get())
+}
+
+func selectTab(id string) {
+  active.Set(id)
+  tabChanged.Emit(id)
+}
+</script>
+
+<template>
+  <div class="tabs">
+    <div class="tab-bar">
+      <yield $"nav" [active]="active.Get()" [select]="selectTab" />
+    </div>
+    <div class="tab-body">
+      <yield $"panel" [active]="active.Get()" />
+    </div>
+  </div>
+</template>
+
+<style>
+  .tabs {
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--color-border, #e2e8f0);
+    padding: 8px;
+    background: var(--color-bg-surface, #f8fafc);
+  }
+  .tab-body {
+    padding: 16px;
+  }
+</style>
+
+<!--
+Usage:
+
+<Tabs [defaultTab]="'a'">
+  @yield $"nav" (active, select) {
+    <button [class.on]="active === 'a'" (click)="select('a')">A</button>
+    <button [class.on]="active === 'b'" (click)="select('b')">B</button>
+  }
+  @yield $"panel" (active) {
+    @if (active === 'a') { <p>Panel A</p> }
+    @if (active === 'b') { <p>Panel B</p> }
+  }
+</Tabs>
+-->

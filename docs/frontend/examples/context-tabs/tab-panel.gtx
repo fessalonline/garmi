@@ -1,0 +1,15 @@
+<!-- components/tab-panel.gtx — TypeScript conditional panel -->
+<script type="ts">
+import { input, computed, inject } from '@garmi/core';
+import { TABS_CTX } from './shared/tabs-context';
+
+const id = input.required<string>();
+const ctx = inject(TABS_CTX);
+const isActive = computed(() => ctx.active() === id());
+</script>
+
+<template>
+  @if (isActive()) {
+    <section class="panel"><yield /></section>
+  }
+</template>

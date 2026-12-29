@@ -1,0 +1,84 @@
+<script type="ts">
+import { signal } from '@garmi/core';
+import { createForm, validators } from '@garmi/forms';
+
+const loginForm = createForm({
+  email:    ['', [validators.required(), validators.email()]],
+  password: ['', [validators.required(), validators.minLength(8)]],
+});
+
+const errorMessage = signal<string | null>(null);
+
+async function handleSubmit() {
+  errorMessage.set(null);
+  if (!loginForm.valid()) {
+    loginForm.markAllTouched();
+    return;
+  }
+  try {
+    await loginForm.submit(async (values) => {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
+      if (!res.ok) throw new Error('Login failed');
+    });
+  } catch (e) {
+    errorMessage.set(String(e));
+  }
+}
+</script>
+
+<template>
+  <form [form]="loginForm" (submit.prevent)="handleSubmit()" class="login-form">
+    <label>
+      <span>Email</span>
+      <input type="email" [field]="loginForm.email" autocomplete="email" />
+    </label>
+    @if (loginForm.email.touched() && loginForm.email.errors()) {
+      <span class="error">{{ loginForm.email.errors()[0].message }}</span>
+    }
+
+    <label>
+      <span>Password</span>
+      <input type="password" [field]="loginForm.password" autocomplete="current-password" />
+    </label>
+    @if (loginForm.password.touched() && loginForm.password.errors()) {
+      <span class="error">{{ loginForm.password.errors()[0].message }}</span>
+    }
+
+    @if (errorMessage()) {
+      <p class="error">{{ errorMessage() }}</p>
+    }
+
+    <button type="submit" [disabled]="loginForm.submitting()">
+      {{ loginForm.submitting() ? 'Signing in…' : 'Sign In' }}
+    </button>
+  </form>
+</template>
+
+<style>
+  .login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 320px;
+  }
+  label { display: flex; flex-direction: column; gap: 4px; }
+  input {
+    padding: 8px 12px;
+    border: 1px solid var(--color-border, #ddd);
+    border-radius: 4px;
+  }
+  .error { color: var(--color-fg-error, #dc2626); font-size: 13px; }
+  button {
+    padding: 10px 16px;
+    border-radius: 4px;
+    background: var(--color-accent, #2563eb);
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button[disabled] { opacity: 0.5; cursor: not-allowed; }
+</style>

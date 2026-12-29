@@ -1,0 +1,35 @@
+<!-- components/tabs.gtx — Go SSR + context provider -->
+<script type="go">
+import (
+  "github.com/fessalonline/garmi/pkg/gtx"
+  "myapp/shared"
+)
+
+var defaultTab = gtx.Input[string]("")
+var active = gtx.Signal[string]("")
+var tabChanged = gtx.Output[string]()
+
+func initComponent() {
+  active.Set(defaultTab.Get())
+  gtx.Provide(shared.TabsCtx, shared.TabsContext{
+    Active: active,
+    Select: func(id string) {
+      active.Set(id)
+      tabChanged.Emit(id)
+    },
+  })
+}
+</script>
+
+<template>
+  <div class="tabs">
+    <div class="tab-bar"><yield $"nav" /></div>
+    <div class="tab-body"><yield $"panels" /></div>
+  </div>
+</template>
+
+<style>
+.tabs { border: 1px solid #e2e8f0; border-radius: 8px; }
+.tab-bar { display: flex; gap: 0.5rem; border-bottom: 1px solid #e2e8f0; padding: 0.5rem; }
+.tab-body { padding: 1rem; }
+</style>
