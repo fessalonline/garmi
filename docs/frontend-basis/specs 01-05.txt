@@ -1,0 +1,674 @@
+## `specs/01-philosophy-and-rules.md`
+
+```markdown
+# 01 — Philosophy & Golden Rules
+
+## Design philosophy
+
+`.gtx` is built on three principles:
+
+1. **One file, one component, one mental model.** A `.gtx` file is a client component authored in one language (TS or Go), with identical primitives across both. The runtime has no dual modes, no RSC boundary, no `'use client'` pragma.
+2. **AI-first ergonomics.** Flat top-level declarations, explicit `()` invocation, and deterministic `<yield />` rules are not stylistic choices — they are the properties that make correct code the statistically dominant output for LLM agents.
+3. **Zero Node.js.** The toolchain is one Go binary. `tsgo` (TypeScript 7.1, Go API), esbuild (Go API), and the framework's own Go→JS transpiler replace everything Node provides.
+
+## Non-negotiable rules
+
+### R1 — Flat top-level declarations
+
+No `class` in TS. No reactive `struct` in Go. Use `const` / `let` / `function` and `var` / `func`. Enforced by `GTX101` / `GTX102`.
+
+### R2 — No instance receivers
+
+No `this.` in TS. No method receivers in Go. Top-level declarations reference one another by bare name. Enforced by `GTX103`.
+
+### R3 — Explicit `()` in templates
+
+Every reactive identifier (signal, input, computed, resource, param, query) and every zero-argument function invoked in a template uses `()`. `[(prop)]="sig"` is the only exception. Enforced by `GTX104`.
+
+### R4 — `track` on every `@for`
+
+Mandatory. Reconciliation is deterministic, not inferred. Enforced by `GTX106`.
+
+### R5 — Pure CSS
+
+No SCSS, Less, or preprocessors. Enforced by `GTX210`.
+
+### R6 — One language per file
+
+`<script type="ts">` **or** `<script type="go">` — exactly one. Enforced by `GTX-SYN-004`.
+
+### R7 — `<template>` mandatory
+
+Every `.gtx` file must have a `<template>` section. Enforced by `GTX-SYN-003`.
+
+### R8 — `<yield />` positional determinism
+
+All-or-nothing rules for `#n` numbered and `$"name"` named slots. Enforced by `GTX105` / `GTX107`.
+
+### R9 — Interface equality for platform overrides
+
+`.web.gtx` / `.android.gtx` / `.ios.gtx` must have identical inputs, outputs, and `<yield />` arity as the default component. Enforced by `GTX002`.
+
+### R10 — No server actions in client scripts
+
+`func load` / `func action` do not exist in `<script type="go">`. They live in `routes.go` (see 11-routing.md) and are not part of the component model.
+
+## What "AI-first" means concretely
+
+The framework is optimized so that an LLM agent producing code it has seen in training data lands on valid `.gtx`:
+
+| Agent tendency | Framework response |
+|---|---|
+| Uses `class` and `this.` from React/Angular | Rejected by `GTX101`/`GTX103` with fix suggestion |
+| Forgets `()` on signals | Caught by `GTX104` — the rule is *visible*, not implicit |
+| Uses `<slot>` from Vue | Rejected; fix suggests `<yield />` |
+| Uses `v-if` / `*ngIf` | Rejected; fix suggests `@if` |
+| Forgets `track` on loops | Caught by `GTX106` |
+| Assumes SSR is implicit | Caught by hydration directive absence or explicit `client:only` |
+
+## What "zero Node.js" means concretely
+
+| Node replacement | Go alternative |
+|---|---|
+| `tsc` / `tsgo` | `tsgo` (Go API, `typescript-go` module) |
+| `esbuild` (npm) | esbuild (Go API, `github.com/evanw/esbuild/pkg/api`) |
+| `npm install` | `framework/deps` — pure-Go resolver |
+| `node_modules` | `gtx.mod` + `gtx.lock` + content-addressed cache |
+| `sass` / `less` | Pure CSS only |
+| `webpack` / `rollup` | esbuild |
+| `jest` / `vitest` | Go `testing` for Go-mode + Playwright (external) for TS-mode |
+| `eslint` / `prettier` | `gtx check` diagnostics |
+| `next` / `vite` dev server | `gtx dev` |
+
+## The one-sentence rule
+
+**A `.gtx` file is one client component authored in one language (TS or Go), with one template grammar, one style grammar (pure CSS), and one runtime — and it compiles to one ES module plus optional Go SSR code.**
+specs/02-file-format.md
+markdown
+# 02 — File Format
+
+## Envelope
+
+A `.gtx` file consists of up to four sections in **canonical order**:
+
+```gtx
+<script type="ts | go">
+  // flat top-level declarations
+</script>
+
+<template>
+  <!-- markup -->
+</template>
+
+<style>
+  /* pure CSS */
+</style>
+
+<meta>
+  <!-- pages only -->
+</meta>
+Section	Required	Multiplicity	Applies to
+<script>	No	0 or 1	All roles
+<template>	Yes	Exactly 1	All roles
+<style>	No	0 or 1	All roles
+<meta>	No	0 or 1	Pages only
+Rules
+Sections appear in canonical order. Out-of-order: GTX-SYN-001 (auto-fixable).
+
+Duplicate sections: GTX-SYN-002.
+
+Missing <template>: GTX-SYN-003.
+
+Two <script> sections: GTX-SYN-004.
+
+<meta> outside a page: GTX105.
+
+Comments between sections (<!-- ... -->) are allowed.
+
+Sections must be top-level — <template> inside <script> is not a directive; it is a diagnostic.
+
+<script> type attribute
+Value	Meaning
+ts, typescript	TypeScript mode
+go, golang	Go mode
+Two script sections (any combination) → GTX-SYN-004.
+
+<style> type attribute
+Value	Status
+css (or omitted)	✅ Pure CSS
+scss	❌ GTX210
+less	❌ GTX210
+The global attribute (boolean, no value) opts out of scoping: <style global>.
+
+<meta> contents
+Parsed as a TypeScript object-literal body (braces omitted — the section provides them). Type-checked by the content mapper.
+
+gtx
+<meta>
+  title: 'Product Details',
+  description: 'View product specifications',
+  layout: 'shop',
+  guards: ['auth'],
+  cache: { maxAge: 60, swr: 300 },
+  prerender: false,
+  revalidate: 3600,
+</meta>
+Field	Type	Purpose
+title	string	<title>
+description	string	<meta name="description">
+layout	string	Named layout (default: nearest ancestor)
+guards	string[]	Named guards from lib/guards.ts
+cache	{ maxAge: number; swr?: number }	Response cache headers
+prerender	boolean	Static-generate at build
+revalidate	number	ISR interval (seconds)
+redirect	string	Permanent (308) redirect
+Empty <meta>: GTX-META-001 (warning). Unknown field: GTX-META-002. Type mismatch: GTX-META-003.
+
+File naming
+Components: kebab-case.gtx in components/**/ → PascalCase tag
+
+Pages: kebab-case.gtx in pages/**/ → registered in routes.go
+
+Platform overrides: name.web.gtx, name.android.gtx, name.ios.gtx
+
+Extension
+.gtx — Go TypeScript eXtended.
+
+text
+
+---
+
+## `specs/03-component-model.md`
+
+```markdown
+# 03 — Component Model
+
+## Flat top-level declarations
+
+Every `.gtx` file's `<script>` consists of flat top-level declarations — no class, no reactive struct.
+
+### TypeScript
+
+```typescript
+import { input, output, signal, computed, effect, onMount, onUnmount, inject, createContext, provide } from '@framework/core';
+
+const user = input.required<User>();
+const count = signal(0);
+const doubled = computed(() => count() * 2);
+const changed = output<number>();
+
+effect(() => console.log('count is', count()));
+
+function increment() {
+  count.update(n => n + 1);
+  changed.emit(count());
+}
+
+function init() { /* before render */ }
+function mounted() { /* after mount */ }
+function destroy() { /* cleanup */ }
+Go
+go
+import "framework/gtx"
+
+var user    = gtx.InputRequired[*User]()
+var count   = gtx.Signal[int](0)
+var doubled = gtx.Computed(func() int { return count() * 2 })
+var changed = gtx.Output[int]()
+
+func increment() {
+  count.Update(func(n int) int { return n + 1 })
+  changed.Emit(count())
+}
+
+func initComponent() { /* before render */ }
+func mounted()       { /* after mount */ }
+func destroy()       { /* cleanup */ }
+The compiler's transformation
+The compiler does not leave these as free-standing globals. It lifts them into per-instance scope internally:
+
+TS — module-scoped closure per instance
+typescript
+// Generated (conceptual — not shown to the author)
+export function createUserCard(props) {
+  const user = createInput(props, 'user', { required: true });
+  const count = createSignal(0);
+  // ... body ...
+  return { render, increment, destroy };
+}
+Go — a lifted instance struct (SSR only)
+go
+// Generated
+type UserCardInstance struct {
+  user    gtx.InputSignal[*User]
+  count   *gtx.SignalState[int]
+  doubled *gtx.ComputedState[int]
+  changed *gtx.OutputEmitter[int]
+  ctx     *gtx.RenderContext
+}
+
+func NewUserCardInstance(ctx *gtx.RenderContext) *UserCardInstance {
+  c := &UserCardInstance{ ctx: ctx }
+  c.user    = gtx.NewInputRequired[*User]()
+  c.count   = gtx.NewSignal(0)
+  c.doubled = gtx.NewComputed(func() int { return c.count.Get() * 2 })
+  c.changed = gtx.NewOutput[int]()
+  return c
+}
+
+func (c *UserCardInstance) increment() {
+  c.count.Update(func(n int) int { return n + 1 })
+  c.changed.Emit(c.count.Get())
+}
+This transformation is invisible to the author. Top-level declarations are the authoring surface.
+
+Primitives
+Inputs
+Concept	TS	Go
+Optional, zero default	input<T>(undefined as any) — discouraged	gtx.Input[T]()
+Optional, custom default	input<T>(default)	gtx.Input[T](default)
+Required	input.required<T>()	gtx.InputRequired[T]()
+Inputs are read-only inside the component. Writing to an input is GTX-TS-010 / GTX-GO-010.
+
+Required inputs unset at parent call site: GTX107.
+
+Outputs
+Concept	TS	Go
+Emit	output<T>(), then .emit(v)	gtx.Output[T](), then .Emit(v)
+Outputs are wired by the parent's template: (selected)="onSelect($event)".
+
+Signals
+Concept	TS	Go
+Create	signal<T>(init)	gtx.Signal[T](init)
+Read	sig()	sig.Get()
+Write	sig.set(v)	sig.Set(v)
+Update	sig.update(fn)	sig.Update(fn)
+Peek (untracked)	sig.peek()	sig.Peek()
+Subscribe	sig.subscribe(fn)	sig.Subscribe(fn)
+Computed
+Concept	TS	Go
+Create	computed(() => ...)	gtx.Computed(func() T { ... })
+Read	c()	c.Get()
+computed must be synchronous. Async derivation belongs in resource().
+
+Effect
+Concept	TS	Go
+Create	effect(() => ...)	gtx.Effect(func() { ... })
+Effects are side-effect-only. Keep cleanup symmetrical (register an onUnmount for anything that needs it).
+
+Resource
+resource(source, loader) — reactive async data with cancellation, loading, error, and refetch.
+
+typescript
+const userId = signal<string>('u_101');
+const user = resource(
+  () => userId(),
+  async (id, { signal }) => {
+    const res = await fetch(`/api/users/${id}`, { signal });
+    return res.json();
+  }
+);
+Member	TS	Go
+Value	r.value()	r.Value()
+Loading	r.loading()	r.Loading()
+Error	r.error()	r.Error()
+Status	r.status()	r.Status()
+Reload	r.reload()	r.Reload()
+Mutate	r.mutate(v)	r.Mutate(v)
+Context
+typescript
+// shared/tabs-context.ts
+import { createContext, Signal } from '@framework/core';
+export interface TabsContext {
+  active: Signal<string>;
+  select: (id: string) => void;
+}
+export const TABS_CTX = createContext<TabsContext>('tabs');
+go
+// shared/tabs_context.go
+package shared
+import "framework/gtx"
+type TabsContext struct {
+  Active gtx.Signal[string]
+  Select func(id string)
+}
+var TabsCtx = gtx.CreateContext[TabsContext]("tabs")
+Provider / consumer:
+
+typescript
+provide(TABS_CTX, { active, select });
+const ctx = inject(TABS_CTX);
+go
+gtx.Provide(shared.TabsCtx, shared.TabsContext{ Active: active, Select: select })
+var ctx = gtx.Inject(shared.TabsCtx)
+Lifecycle
+Hook	TS	Go	Runs on
+Before render	function init()	func initComponent()	SSR, client, mobile
+After mount	function mounted()	func mounted()	Client, mobile
+Cleanup	function destroy()	func destroy()	Client, mobile
+func init() in a Go script is GTX201 — use initComponent().
+
+Template scope
+The template resolves identifiers against the component's flat top-level scope. Imports are not visible unless re-exported as top-level declarations:
+
+typescript
+// ❌ Invisible in template
+import { formatDate } from '@framework/format';
+
+// ✅ Visible
+const formatDate = (d: Date) => /* ... */;
+html
+<!-- Both work -->
+{{ formatDate(createdAt()) }}
+{{ count() }}
+Enforced by GTX202.
+
+text
+
+---
+
+## `specs/04-template-syntax.md`
+
+```markdown
+# 04 — Template Syntax
+
+## Interpolation
+
+```html
+{{ user.name() }}
+{{ count() }}
+{{ formatDate(createdAt()) }}
+{{ expr }} evaluates a TS/Go expression in the component's scope.
+
+Signals, inputs, and computeds require () (GTX104).
+
+Output is XSS-escaped on Web and rendered as text on Mobile.
+
+{{ expr }} must be pure — side effects are GTX-TPL-042 (warning).
+
+Bindings
+Syntax	Direction	Purpose
+attr="literal"	Static	Literal string attribute
+[prop]="expr"	Parent → Child	Typed value for input or DOM property
+[class.x]="expr"	—	Class toggle
+[style.x]="expr"	—	Style
+[attr.x]="expr"	—	Attribute
+(event)="handler"	Child → Parent	DOM or output event
+(event)="handler($event)"	—	With payload
+(event.mod)="handler"	—	Modifier
+[(prop)]="sig"	Two-way	[prop]="sig()" + (propChange)="sig.set($event)"
+Event modifiers
+.prevent, .stop, .once, .self, .passive, and key modifiers .enter, .escape, .tab, .space, .up, .down, .left, .right.
+
+Control flow
+@if / @else if / @else
+html
+@if (status() === 'loading') {
+  <Spinner />
+} @else if (status() === 'error') {
+  <ErrorBanner [message]="errorMessage()" />
+} @else {
+  <MainContent />
+}
+@for / @empty
+track is mandatory (GTX106). $index and $count are provided.
+
+html
+@for (item of items(); track item.id) {
+  <li>{{ $index + 1 }} / {{ $count }}: {{ item.name }}</li>
+} @empty {
+  <li>No items found.</li>
+}
+@switch
+html
+@switch (role()) {
+  @case ('admin') { <AdminBadge /> }
+  @case ('editor') { <EditorBadge /> }
+  @default { <ViewerBadge /> }
+}
+@let
+Local template binding, scoped to the current block:
+
+html
+@let total = items().reduce((s, i) => s + i.price, 0);
+<p>Total: {{ total }}</p>
+@defer
+html
+@defer (on viewport; prefetch on idle) {
+  <HeavyChart [data]="series()" />
+} @placeholder (minimum 200ms) {
+  <div class="skeleton">Chart will load when visible</div>
+} @loading (after 100ms; minimum 300ms) {
+  <Spinner />
+} @error {
+  <p>Failed to load analytics module.</p>
+}
+Triggers: on viewport, on interaction, on idle, on hover, on timer(500ms), when condition().
+
+Component usage
+html
+<Card [user]="currentUser()" (selected)="onSelect($event)" />
+Tag name matches the imported class name in PascalCase. Kebab-case is GTX-TPL-020.
+
+Self-closing (<Card />) and paired (<Card>...</Card>) are both valid.
+
+All required inputs must be provided (GTX107).
+
+Template expressions
+Method calls: (click)="increment()" — with parens for arguments, (click)="toggle" — without parens for zero-arg references.
+
+Function calls in {{ }}: {{ formatDate(createdAt()) }}.
+
+Ternary, logical operators, arithmetic, comparison all work: {{ error() ? 'red' : 'blue' }}.
+
+No statements — {{ if (x) ... }} is invalid.
+
+Anti-patterns
+Wrong	Right
+{{ user().name }} when user is input	{{ user.name() }} if user is object signal, else {{ user.name }}
+{{ count }} (missing ())	{{ count() }}
+<user-card>	<UserCard>
+<div *ngIf="x">	@if (x) { <div></div> }
+v-if="x"	@if (x) { }
+<button onClick={fn}>	<button (click)="fn()">
+@for (x of items())	@for (x of items(); track x.id)
+text
+
+---
+
+## `specs/05-yield-and-composition.md`
+
+```markdown
+# 05 — `<yield />` and Composition
+
+`<yield />` is `.gtx`'s content projection primitive. It replaces React's `props.children` / `cloneElement` / render props, Vue's `<slot>` / scoped slots, and Angular's `<ng-content>` / `ngTemplateOutlet`.
+
+## Provider side
+
+### Zero yields — closed component
+
+```gtx
+<template>
+  <div><strong>Closed</strong></div>
+</template>
+Passing children: GTX107.
+
+One yield — accepts any number of children
+gtx
+<template>
+  <div class="wrapper">
+    <yield />
+  </div>
+</template>
+gtx
+<!-- Zero children -->
+<Wrapper />
+
+<!-- One child -->
+<Wrapper><p>Hello</p></Wrapper>
+
+<!-- N children -->
+<Wrapper><p>A</p><p>B</p><p>C</p></Wrapper>
+Renders children sequentially, in order.
+
+N yields — positional
+gtx
+<template>
+  <header><yield #1 /></header>
+  <main><yield #2 /></main>
+  <footer><yield #3 /></footer>
+</template>
+gtx
+<Layout>
+  <h1 #1>Title</h1>
+  <p #2>Body</p>
+  <small #3>Footer</small>
+</Layout>
+All-or-nothing rule: if #n appears on one child, it must appear on all children in that scope (GTX105). Trailing yields may be omitted.
+
+Named yields
+gtx
+<template>
+  <header><yield $"header" /></header>
+  <main><yield /></main>
+  <footer><yield $"footer" /></footer>
+</template>
+gtx
+<Layout>
+  <h1 $"header">Title</h1>
+  <p>Body (default)</p>
+  <small $"footer">© 2026</small>
+</Layout>
+All-or-nothing rule: if $"name" appears on one child, all children in that scope must use $"name" (GTX105).
+
+Grouped yields
+gtx
+<template>
+  <header><yield $"header" /></header>
+  <main><yield /></main>
+</template>
+gtx
+<Layout>
+  <yield-group $"header">
+    <Logo />
+    <Nav />
+  </yield-group>
+  <p>Body</p>
+</Layout>
+<yield-group> projects multiple elements into a single slot.
+
+Scoped yields
+Data passing from provider to consumer.
+
+Provider
+gtx
+<!-- components/data-list.gtx -->
+<script type="ts">
+import { input } from '@framework/core';
+const items = input.required<Item[]>();
+</script>
+
+<template>
+  <ul>
+    @for (item of items(); track item.id) {
+      <li>
+        <yield [item]="item" [index]="$index" />
+      </li>
+    }
+  </ul>
+</template>
+Consumer
+gtx
+<DataList [items]="rows()">
+  @yield (item, index) {
+    <span class="rank">#{{ index + 1 }}</span>
+    <strong>{{ item.name }}</strong>
+  }
+</DataList>
+Rules
+@yield (params) { ... } matches the provider's default <yield [a]="..." [b]="..." />.
+
+@yield $"name" (params) { ... } matches <yield $"name" [a]="..." [b]="..." />.
+
+Params are plain values, not signals — no () in the consumer ({{ item.name }}).
+
+Types inferred from the provider's [prop] binding expressions.
+
+Param count must match provider binding count (GTX108).
+
+@yield params are isolated — cannot reference the consumer's outer template scope (GTX109).
+
+If the provider's <yield /> has no bindings, @yield with no params is equivalent to plain children.
+
+Type inference example
+gtx
+<!-- Provider: item is Item, index is number -->
+<yield [item]="item" [index]="$index" />
+gtx
+<!-- Consumer: item inferred as Item, index as number -->
+@yield (item, index) {
+  <strong>{{ item.name }}</strong>   <!-- ok -->
+  <span>{{ index + 1 }}</span>        <!-- ok -->
+  <span>{{ item.nonexistent }}</span> <!-- error, precise span -->
+}
+Named scoped yields
+gtx
+<!-- components/tabs.gtx -->
+<template>
+  <nav><yield $"nav" [active]="active()" [select]="setActive" /></nav>
+  <main><yield $"panel" [active]="active()" /></main>
+</template>
+gtx
+<!-- usage -->
+<Tabs>
+  @yield $"nav" (active, select) {
+    <button [class.on]="active === 'a'" (click)="select('a')">A</button>
+    <button [class.on]="active === 'b'" (click)="select('b')">B</button>
+  }
+  @yield $"panel" (active) {
+    @if (active === 'a') { <p>Panel A</p> }
+    @if (active === 'b') { <p>Panel B</p> }
+  }
+</Tabs>
+What <yield /> does not support
+React pattern	Status	Alternative
+React.Children.map	❌	Iterate a data-array prop with @for
+React.Children.toArray	❌	Same
+React.Children.count	❌	Pass a count prop
+React.cloneElement	❌	Scoped yields
+children as function	❌	Scoped yields
+props.children ?? fallback	✅	<yield>fallback</yield>
+The rule: children are positional, not values. Pass data arrays for iteration; pass scoped yields for per-child rendering.
+
+Fallback content
+gtx
+<template>
+  <header>
+    <yield $"header">
+      <h1>Untitled</h1>
+    </yield>
+  </header>
+  <main>
+    <yield>
+      <p>Empty content</p>
+    </yield>
+  </main>
+</template>
+gtx
+<!-- No header provided — fallback rendered -->
+<Layout><p>Body</p></Layout>
+
+<!-- Header provided — fallback skipped -->
+<Layout><h1 $"header">Title</h1><p>Body</p></Layout>
+Comparison
+Concept	React	Vue	Angular	.gtx
+Default children	props.children	<slot />	<ng-content>	<slot> → <yield />
+Multiple	multiple props	named slots	named ng-content	<yield $"name" />
+Consumer marks	children={}	<template #x>	select="[x]"	$"name" attribute
+Fallback	?? <Default />	<slot>fallback</slot>	—	<yield>fallback</yield>
+Data to child	cloneElement	scoped slots	ngTemplateOutlet	<yield [prop]="…" /> + @yield (prop) { }
+Iterate children	Children.map	$slots	@ContentChildren	❌ — use data-array props
+Static analysis	limited	good	good	exact (tsgo)
+text
+
+---

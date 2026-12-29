@@ -1,0 +1,591 @@
+## `specs/06-styles.md`
+
+```markdown
+# 06 — Styles
+
+## Pure CSS only
+
+No SCSS. No Less. No preprocessors. `GTX210`.
+
+Rationale: the single-binary, zero-Node constraint is non-negotiable. No pure-Go SCSS/Less implementation is complete enough to ship. CSS nesting (native) covers the ergonomic gap.
+
+## Scoped styles
+
+```gtx
+<style>
+  .card {
+    padding: 16px;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #ddd);
+  }
+  .card h2 {
+    margin: 0 0 8px;
+  }
+</style>
+The toolchain rewrites .card → .card[data-gtx-<hash>] and adds data-gtx-<hash> to the component's root element at render time.
+
+Global styles
+gtx
+<style global>
+  body {
+    font-family: system-ui, sans-serif;
+  }
+</style>
+Global styles are emitted once into the root stylesheet, deduplicated by hash. Prefer global styles in layout files, not components (GTX-STY-010 warning).
+
+:host and ::slotted
+gtx
+<style>
+  :host {
+    display: block;
+    padding: 16px;
+  }
+  :host(.active) {
+    border-color: var(--color-accent);
+  }
+  ::slotted(h2) {
+    margin: 0;
+  }
+</style>
+:host matches the component's root element.
+
+:host(.class) matches when the class is applied from the parent.
+
+::slotted(selector) matches direct children that were yielded in.
+
+These are web-platform primitives and are preserved verbatim.
+
+:deep()
+Escape hatch to style descendants inside <yield /> content:
+
+gtx
+<style>
+  .card :deep(p) {
+    line-height: 1.6;
+    color: var(--color-fg-muted);
+  }
+</style>
+Compiles to [data-gtx-<hash>] p — scoped to the component's subtree, applies to descendants.
+
+Design tokens
+gtx
+<style>
+  .card {
+    padding: var(--space-md, 16px);
+    color: var(--color-fg, #111);
+    background: var(--color-bg-surface, white);
+  }
+</style>
+CSS custom properties are the token mechanism. They cascade across component boundaries and are the only sanctioned cross-component style channel. Unknown var(--token) names emit GTX-STY-020 (warning).
+
+Nesting, media queries, @container, @layer
+All standard CSS works:
+
+gtx
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+
+    @media (min-width: 768px) {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    @container (min-width: 400px) {
+      gap: 16px;
+    }
+
+    & > .cell {
+      padding: 8px;
+    }
+  }
+
+  @layer components {
+    .card { /* ... */ }
+  }
+</style>
+esbuild transpiles nesting for older targets.
+
+What is NOT allowed
+Pattern	Diagnostic	Alternative
+<style type="scss">	GTX210	Pure CSS with nesting
+<style type="less">	GTX210	Pure CSS with nesting
+@import "tailwind"	GTX212	Import from @framework/design
+:global(...)	GTX211	<style global>
+>>> / /deep/	GTX-STY-041	:deep(...)
+Excessive inline style=""	GTX-STY-050 (warning)	Prefer <style> blocks
+Mobile style compilation
+In --mode=mobile, <style> blocks compile flexbox, padding, margin, typography, border-radius, and color tokens into native layout attributes (Yoga for Android, native constraint properties for iOS). Unsupported CSS properties emit GTX-STY-060 (warning) and are ignored.
+
+text
+
+---
+
+## `specs/07-ssr-and-hydration.md`
+
+```markdown
+# 07 — SSR and Hydration
+
+## Availability
+
+| Mode | SSR default | SSR opt-out | Client hydration |
+|---|---|---|---|
+| `api` | ❌ no UI | — | — |
+| `spa` | ✅ Go pages | `--no-ssr` flag | ✅ |
+| `mvc` | ✅ Go pages | per-route config | ✅ |
+| `mobile` | ❌ native | — | Native |
+
+**SSR is available only for Go-scripted pages.** TS-scripted pages are `client:only` by default. Go layouts can SSR the shell for TS pages.
+
+Rationale: SSR requires running component logic on the server. `.gtx` has no Node.js and no embedded JS engine, so only Go script can execute server-side without adding a slow JS runtime.
+
+## Hydration directives
+
+Applied per-component-usage in templates:
+
+```gtx
+<Tabs [defaultTab]="'profile'" client:idle>
+  ...
+</Tabs>
+Directive	Behavior
+(none)	SSR + hydrate immediately
+client:idle	SSR + hydrate on requestIdleCallback
+client:visible	SSR + hydrate on IntersectionObserver
+client:interaction	SSR + hydrate on first pointer / focus / keydown
+client:only	No SSR; client renders
+server:only	SSR; no hydration, zero client JS
+TS-scripted components default to client:only. server:only on a TS component is GTX213.
+
+State serialization
+Go pages emit serialized state during SSR:
+
+html
+<script type="application/gtx-state" data-gtx-id="c0">
+{"active":"s:string:profile","count":"n:number:5"}
+</script>
+Format
+data-gtx-id — stable per-render identifier (component identity + position)
+
+Signal values use a type prefix:
+
+s:<string> — string
+
+n:<number> — number
+
+b:true / b:false — boolean
+
+j:<json> — JSON
+
+null — null
+
+Resource state: {value, error, status} — client does not refetch when status === 'success'
+
+gtx.NoSerialize(sig) excludes a signal from serialization
+
+Hydration behavior
+When the client island hydrates:
+
+Reads <script type="application/gtx-state"> for its data-gtx-id
+
+Initializes each signal() from serialized state (does not call initial value)
+
+Initializes each resource() from serialized state (does not trigger fetch if status === 'success')
+
+init() runs — but resources already initialized are skipped
+
+mounted() runs
+
+Hydration completes without duplicate network requests
+
+Progressive forms
+In mvc mode with a Go page handler, [form] emits method="POST" and name attributes so forms submit natively before JS hydrates. See 12-forms.md.
+
+Streaming SSR
+Go pages stream HTML in order:
+
+Layout shell first (with data-gtx-id placeholders)
+
+Each leaf page streams when its load() completes
+
+State serialization <script> tags emit alongside their component's HTML
+
+@defer blocks emit their @placeholder immediately and stream their content when the deferred chunk loads
+
+Out-of-order streaming (like React 18 Suspense) is deferred to v2.
+
+Hybrid delta navigation (mvc mode)
+For client-side navigation within an mvc app:
+
+State delta (Accept: application/vnd.gtx-data+json) — fetches only serialized load() state and patches client signals
+
+Fragment swap (Accept: text/vnd.gtx-fragment+html) — streams only changed <yield /> fragments when navigating into server:only subtrees
+
+Full protocol details are in 17-backend-boundary.md and deferred to the backend round.
+
+Diagnostics
+Code	Meaning
+GTX213	server:only on TS component
+GTX214	client:only on server-required page
+GTX215	Conflicting hydration directives
+text
+
+---
+
+## `specs/08-go-to-js-transpiler.md`
+
+```markdown
+# 08 — Go → JS Transpiler
+
+## Overview
+
+`<script type="go">` in `.gtx` files compiles to **two artifacts**:
+
+1. **Go struct** (Stage 2) — for SSR, per Go page instance
+2. **ES2026 module** (Stage 3b) — for client hydration and SPA
+
+Both from the same source. Compiler ensures semantic equivalence.
+
+## Runtime library
+
+`@framework/gtx-runtime` — pure ESM, ~15KB min+gzip.
+
+Provides:
+- `Signal<T>`, `Computed<T>`, `Input<T>`, `OptInput<T>`, `Output<T>`, `Resource<T>`, `Effect`, `Context`, `Form`
+- DOM helpers: `onKey`, `onResize`, `focus`, `query`, etc.
+
+No Node APIs. No globals outside the DOM.
+
+**Shared by both TS and Go modes.** TS mode imports directly (`import { signal } from '@framework/core'`). Go mode imports via the transpiler (which emits `import { Signal as __gtxSignal } from '@framework/gtx-runtime'`).
+
+## Module structure
+
+`framework/transpiler`:
+
+- Uses `go/parser` + `go/types` + `go/ast` + `go/token`
+- Custom importer for `framework/gtx`, `framework/dom`, `framework/format`
+- Walks AST, type-checks, emits ESM
+- Source maps back to `.gtx` spans
+
+## Subset restrictions
+
+### Supported
+
+| Feature | Notes |
+|---|---|
+| Function declarations, closures | ✅ |
+| `var`, `const`, `:=` | ✅ |
+| `if`, `for`, `switch`, `return` | ✅ |
+| Structs with methods | ✅ |
+| Interfaces | ✅ |
+| Slices, maps, arrays | ✅ |
+| Pointers (as references) | ✅ |
+| Multiple return values | ✅ |
+| `defer` | Synthesized to `try/finally` |
+| Generics | Monomorphized |
+| Basic types | ✅ |
+| `strings`, `strconv`, `fmt.Sprintf/Errorf`, `sort`, `slices`, `maps`, `math`, `time.Now/Since/Sleep`, `errors` | ✅ |
+
+### Rejected
+
+| Feature | Diagnostic | Rationale |
+|---|---|---|
+| Goroutines, channels, `select` | `GTX220` | Single-threaded browser model |
+| `reflect`, `unsafe` | `GTX221` | No runtime reflection in JS |
+| `os`, `syscall`, `io`, `net`, `context`, `sync`, `runtime`, `cgo` | `GTX222` | Server-only |
+| `fmt.Print*` (stdout) | `GTX223` | Not available |
+| Package-level `func init()` | `GTX201` | Collision; use `initComponent()` |
+| Unsupported generic pattern | `GTX224` | Not monomorphizable |
+| Unresolvable method call | `GTX225` | Not in subset |
+
+## Method mapping
+
+The transpiler maps Go method names to idiomatic JS methods in the runtime:
+
+| Go call | Emitted JS |
+|---|---|
+| `sig.Get()` | `sig.get()` |
+| `sig.Set(v)` | `sig.set(v)` |
+| `sig.Update(fn)` | `sig.update(fn)` |
+| `sig.Peek()` | `sig.peek()` |
+| `out.Emit(v)` | `out.emit(v)` |
+| `inp.Get()` | `inp.get()` |
+| `r.Value()` | `r.value` (getter) |
+| `r.Loading()` | `r.loading` (getter) |
+| `r.Error()` | `r.error` (getter) |
+| `r.Reload()` | `r.reload()` |
+| `gtx.OnMount(fn)` | `onMount(fn)` |
+| `gtx.OnUnmount(fn)` | `onUnmount(fn)` |
+
+The runtime is authored in TypeScript with idiomatic JS method names. The transpiler's emitter table is the bridge.
+
+## Example
+
+### Source
+
+```gtx
+<script type="go">
+import "framework/gtx"
+
+var count   = gtx.Signal[int](0)
+var doubled = gtx.Computed(func() int { return count() * 2 })
+
+func increment() {
+  count.Update(func(n int) int { return n + 1 })
+}
+</script>
+
+<template>
+  <p>{{ count() }} / {{ doubled() }}</p>
+  <button (click)="increment()">+1</button>
+</template>
+Emitted JS (conceptual)
+javascript
+import { Signal as __gtxSignal, Computed as __gtxComputed }
+  from '@framework/gtx-runtime';
+
+const count   = __gtxSignal(0);
+const doubled = __gtxComputed(() => count.get() * 2);
+
+function increment() {
+  count.update(n => n + 1);
+}
+
+export const __component = { count, doubled, increment };
+The template compiler emits the render function that reads count.get() / doubled.get() and attaches increment to the button's click handler.
+
+SSR equivalence
+The same Go source produces the SSR struct:
+
+go
+type CounterInstance struct {
+  count   *gtx.SignalState[int]
+  doubled *gtx.ComputedState[int]
+}
+
+func (c *CounterInstance) increment() {
+  c.count.Update(func(n int) int { return n + 1 })
+}
+Both artifacts share the source. Compiler verifies method signatures match between runtime and SSR.
+
+Modules to implement
+Module	Responsibility
+framework/transpiler	Go→JS lowering (main)
+framework/transpiler/importer	Custom import resolver for framework/gtx etc.
+framework/transpiler/stdlib	Stdlib subset (strings, sort, math, ...)
+framework/transpiler/emitter	ESM output
+framework/transpiler/sourcemap	.gtx span mapping
+text
+
+---
+
+## `specs/09-dependency-resolution.md`
+
+```markdown
+# 09 — Dependency Resolution
+
+## Overview
+
+Pure-Go dependency resolver. No `node_modules`. No npm. No `package.json` resolution.
+
+## `gtx.mod`
+
+```toml
+# gtx.mod
+module myapp
+
+gtx_version = "0.1.0"
+
+# Framework packages are vendored into the binary.
+# Their version always matches the binary's version.
+
+# v2 only — third-party JS packages
+[imports]
+# "some-lib" = { path = "./vendor/some-lib" }
+gtx.lock
+Auto-generated. Contains:
+
+Resolved module paths
+
+SHA-256 content hashes
+
+Version of gtx binary used
+
+Transitive imports
+
+toml
+version = 1
+gtx = "0.1.0"
+
+[[package]]
+name = "@framework/core"
+version = "0.1.0"
+source = "binary"
+
+[[package]]
+name = "@framework/ui"
+version = "0.1.0"
+source = "binary"
+
+[[package]]
+name = "myapp/lib/api"
+source = "local"
+hash = "sha256:7f8c..."
+
+[[package]]
+name = "myapp/lib/types"
+source = "local"
+hash = "sha256:a1b2..."
+Resolution algorithm
+Read gtx.mod for module name and version
+
+Walk imports in all .gtx, .ts, .go files
+
+For @framework/*: resolve from binary's vendored copy (version = binary version). Incompatible range → GTX230
+
+For lib/*, yourapp/*: resolve to local filesystem
+
+For third-party (v2): resolve from gtx.mod [imports]
+
+Write gtx.lock
+
+Cache layout
+Source	Location
+@framework/*	Embedded in binary via //go:embed. No cache.
+lib/*, yourapp/*	Read directly from disk. Hashed for change detection.
+Third-party (v2)	~/.gtx/cache/<sha256>/ — content-addressed
+v1 scope
+No third-party JS imports.
+
+Allowed:
+
+@framework/core
+
+@framework/ui
+
+@framework/router
+
+@framework/forms
+
+@framework/design
+
+@framework/gtx-runtime
+
+framework/gtx
+
+framework/dom
+
+framework/format
+
+framework/forms
+
+Local modules: lib/*, yourapp/*
+
+Vendored .js files in vendor/
+
+Rejected:
+
+npm package names (react, lodash, etc.)
+
+node: built-ins
+
+Any package.json import
+
+Error: GTX231 (import not found).
+
+v2 (deferred)
+Third-party registry with:
+
+HTTPS fetch
+
+SHA-256 integrity verification
+
+Version resolution (semver)
+
+Content-addressed cache
+
+Not needed for v1. Ship the framework without it.
+
+Diagnostics
+Code	Meaning
+GTX230	Framework version mismatch (gtx.mod vs binary)
+GTX231	Import not found
+GTX232	Unresolved path
+text
+
+---
+
+## `specs/10-mcp-server.md`
+
+```markdown
+# 10 — MCP Server (`gtx mcp`)
+
+## Transport
+
+- stdio (default — for IDE integration)
+- HTTP/SSE (for remote agents and CI)
+
+## Tools
+
+| Tool | Input | Output |
+|---|---|---|
+| `gtx.scaffold.component` | `{ name: string, language: 'ts' \| 'go' }` | `{ path: string, content: string }` |
+| `gtx.scaffold.page` | `{ path: string, layout?: string, language: string }` | `{ files: [...], routesPatch: string }` |
+| `gtx.scaffold.route` | `{ path: string, page: string, mode: string }` | `{ routesPatch: string }` |
+| `gtx.check` | `{}` | `{ diagnostics: Diagnostic[] }` |
+| `gtx.explain` | `{ code: string, file: string, line: number }` | `{ explanation: string, fix?: string }` |
+| `gtx.fix` | `{ diagnostic: Diagnostic }` | `{ patch: string }` |
+| `gtx.build` | `{ mode: string, app: string }` | `{ artifacts: [...], diagnostics: [...] }` |
+| `gtx.list.components` | `{}` | `ComponentManifest[]` |
+| `gtx.list.routes` | `{}` | `RouteManifest[]` |
+| `gtx.list.tokens` | `{}` | `TokenManifest[]` |
+| `gtx.info.component` | `{ name: string }` | `{ inputs, outputs, yields, examples }` |
+| `gtx.validate.snippet` | `{ code: string, type: 'template' \| 'script' }` | `{ valid: boolean, diagnostics: [] }` |
+
+## Resources
+
+| URI | Content |
+|---|---|
+| `gtx://manifest/components` | Full component catalog |
+| `gtx://manifest/routes` | Route tree |
+| `gtx://manifest/tokens` | Design tokens |
+| `gtx://schema/gtx` | JSON Schema for `.gtx` |
+| `gtx://docs/golden-rules` | The invariant list |
+| `gtx://docs/error-codes` | Full diagnostic catalog |
+
+## Prompts
+
+| Prompt | Purpose |
+|---|---|
+| `gtx.create-component` | Template for generating a component given name / language / behavior |
+| `gtx.debug-diagnostic` | Template for diagnosing a specific error |
+| `gtx.migrate.react` | Migrate React patterns → `.gtx` |
+| `gtx.migrate.vue` | Migrate Vue patterns → `.gtx` |
+| `gtx.migrate.angular` | Migrate Angular patterns → `.gtx` |
+
+## Diagnostic payload schema
+
+```json
+{
+  "code": "GTX104",
+  "severity": "error",
+  "message": "Reactive identifier `count` used without `()` in template",
+  "file": "components/counter.gtx",
+  "span": { "startLine": 12, "startCol": 5, "endLine": 12, "endCol": 12 },
+  "rule": "explicit-invocation",
+  "fix": {
+    "type": "patch",
+    "unifiedDiff": "--- a/components/counter.gtx\n+++ b/components/counter.gtx\n@@ -12,1 +12,1 @@\n-{{ count }}\n+{{ count() }}\n"
+  },
+  "confidence": 0.99
+}
+Module structure
+Module	Responsibility
+framework/mcp	MCP server (stdio + HTTP)
+framework/mcp/tools	Tool implementations
+framework/mcp/resources	Resource implementations
+framework/mcp/prompts	Prompt implementations
+framework/manifest	Manifest generation (component, route, token)
+framework/diagnostics	Diagnostic payload schema + patch loop
+text
+
+---

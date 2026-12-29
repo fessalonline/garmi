@@ -1,0 +1,611 @@
+## `specs/11-routing.md`
+
+*(Retain the content of the original `gtx_routing_navigation_specification.md` verbatim. Add a preamble:)*
+
+```markdown
+# 11 — Routing
+
+This file is the canonical routing spec. It was uploaded as `gtx_routing_navigation_specification.md` and is preserved unchanged.
+
+[Original content of gtx_routing_navigation_specification.md follows.]
+(Paste the full content of the original file.)
+
+specs/12-forms.md
+(Extract §12 from gtx_component_template_specification.md.)
+
+markdown
+# 12 — Forms
+
+See `gtx_component_template_specification.md` §12 (extracted here for canonical reference).
+
+## Signal-backed forms
+
+```gtx
+<script type="ts">
+import { createForm, validators } from '@framework/forms';
+
+const loginForm = createForm({
+  email: ['', [validators.required(), validators.email()]],
+  password: ['', [validators.required(), validators.minLength(8)]],
+});
+
+async function handleSubmit() {
+  if (!loginForm.valid()) {
+    loginForm.markAllTouched();
+    return;
+  }
+  await loginForm.submit(async (values) => {
+    await fetch('/api/login', { method: 'POST', body: JSON.stringify(values) });
+  });
+}
+</script>
+
+<template>
+  <form [form]="loginForm" (submit.prevent)="handleSubmit()">
+    <label>
+      Email
+      <input type="email" [field]="loginForm.email" />
+    </label>
+    @if (loginForm.email.touched() && loginForm.email.errors()) {
+      <span class="error">{{ loginForm.email.errors()[0].message }}</span>
+    }
+
+    <label>
+      Password
+      <input type="password" [field]="loginForm.password" />
+    </label>
+
+    <button type="submit" [disabled]="loginForm.submitting()">Sign In</button>
+  </form>
+</template>
+Field arrays
+createFieldArray() manages repeatable field groups:
+
+typescript
+const phones = createFieldArray([{ number: '' }, { number: '' }]);
+phones.push({ number: '' });
+phones.remove(0);
+phones.move(0, 1);
+CSS state classes
+Auto-applied:
+
+.gtx-valid
+
+.gtx-invalid
+
+.gtx-touched
+
+.gtx-dirty
+
+.gtx-pending
+
+Plus aria-invalid on Web.
+
+Progressive enhancement
+In mvc mode with a Go page handler, [form] emits method="POST" and name attributes so forms submit natively before JS hydrates.
+
+text
+
+---
+
+## `specs/13-diagnostics.md`
+
+```markdown
+# 13 — Diagnostics Catalog
+
+## Severity levels
+
+- **error** — blocks compilation
+- **warning** — compiles but indicates a bug or style issue
+
+## File discovery & tag resolution (`GTX001`–`GTX010`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX001` | error | Duplicate component tag |
+| `GTX002` | error | Platform override interface mismatch |
+| `GTX003` | error | File extension not `.gtx` |
+| `GTX004` | error | File name invalid (not kebab-case) |
+| `GTX005` | warning | Empty component file |
+
+## Envelope (`GTX-SYN-*`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX-SYN-001` | error | Section out of canonical order (auto-fixable) |
+| `GTX-SYN-002` | error | Duplicate section |
+| `GTX-SYN-003` | error | Missing `<template>` |
+| `GTX-SYN-004` | error | Two `<script>` sections |
+
+## Structural (`GTX101`–`GTX110`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX101` | error | `class` declaration in TS script |
+| `GTX102` | error | Reactive struct in Go script |
+| `GTX103` | error | `this.` or method receiver |
+| `GTX104` | error | Missing `()` on reactive identifier in template |
+| `GTX105` | error | `<yield />` positioning violation |
+| `GTX106` | error | Missing `track` on `@for` |
+| `GTX107` | error | Children passed to closed component |
+| `GTX108` | error | Scoped yield param count mismatch |
+| `GTX109` | error | `@yield` references outer scope |
+| `GTX110` | error | Component tag not found |
+
+## Lifecycle & template scope (`GTX201`–`GTX215`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX201` | error | `func init()` in Go script |
+| `GTX202` | error | Template references non-top-level identifier |
+| `GTX203` | error | Two-way binding on non-signal |
+| `GTX210` | error | Style `type` not `css` |
+| `GTX211` | error | `:global(...)` in scoped style |
+| `GTX212` | error | Third-party `@import` in style |
+| `GTX213` | error | `server:only` on TS component |
+| `GTX214` | error | `client:only` on server-required page |
+| `GTX215` | error | Conflicting hydration directives |
+
+## Go→JS transpiler (`GTX220`–`GTX225`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX220` | error | Goroutine / channel / `select` in Go client script |
+| `GTX221` | error | `reflect` / `unsafe` in Go client script |
+| `GTX222` | error | Server-only stdlib import in Go client script |
+| `GTX223` | error | `fmt.Print*` in Go client script |
+| `GTX224` | error | Unsupported generic pattern |
+| `GTX225` | error | Unresolvable method call |
+
+## Dependency resolution (`GTX230`–`GTX232`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX230` | error | Framework version mismatch |
+| `GTX231` | error | Import not found |
+| `GTX232` | error | Unresolved path |
+
+## Meta & style warnings
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX-META-001` | warning | Empty `<meta>` block |
+| `GTX-META-002` | error | Unknown `<meta>` field |
+| `GTX-META-003` | error | Type mismatch in `<meta>` |
+| `GTX-STY-010` | warning | Global style in component |
+| `GTX-STY-020` | warning | Unknown design token |
+| `GTX-STY-041` | error | `>>>` / `/deep/` |
+| `GTX-STY-050` | warning | Excessive inline styles |
+| `GTX-STY-060` | warning | Unsupported CSS property in mobile mode |
+
+## Bundling & asset emission (`GTX250`–`GTX270`)
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `GTX250` | error | Bundling failure |
+| `GTX251` | error | Asset manifest conflict |
+| `GTX260` | error | esbuild transform error |
+| `GTX261` | error | tsgo type error |
+
+## Diagnostic payload schema
+
+Every diagnostic is emitted in the shape defined in [10-mcp-server.md](10-mcp-server.md):
+
+```json
+{
+  "code": "GTX104",
+  "severity": "error",
+  "message": "...",
+  "file": "...",
+  "span": { "startLine": 0, "startCol": 0, "endLine": 0, "endCol": 0 },
+  "rule": "...",
+  "fix": { "type": "patch", "unifiedDiff": "..." },
+  "confidence": 0.99
+}
+text
+
+---
+
+## `specs/14-cli-and-pipeline.md`
+
+```markdown
+# 14 — CLI and Compilation Pipeline
+
+## CLI commands
+
+| Command | Behavior |
+|---|---|
+| `gtx new <name> --mode=api\|spa\|mvc\|mobile\|fullstack` | Scaffold a project |
+| `gtx dev --app=<name>` | Incremental rebuild + hot reload |
+| `gtx build --app=<name> --mode=<mode>` | Production artifact |
+| `gtx check` | Structural validation + type-check + bundling preview |
+| `gtx lsp` | Language server |
+| `gtx mcp` | MCP server (stdio / HTTP) |
+| `gtx migrate <framework>` | Lower React/Vue/Angular patterns to `.gtx` |
+| `gtx routes` | Print route manifest |
+| `gtx manifest` | Print component manifest |
+| `gtx doctor` | Diagnose environment issues |
+
+## Six-stage pipeline
+[.gtx sources] + [routes.go] + [lib/.go] + [lib/.ts]
+│
+▼
+Stage 1: Discovery + platform resolution + structural validation
+│
+├──→ Stage 2: Go SSR codegen (MVC always; SPA if --ssr)
+│
+├──→ Stage 3: TypeScript compilation (tsgo) — for type="ts" scripts
+│
+├──→ Stage 3b: Go→JS transpilation — for type="go" scripts
+│
+├──→ Stage 4: Mobile codegen (mobile mode only)
+│
+▼
+Stage 5: esbuild bundling (client code)
+│
+▼
+Stage 6: Packaging
+│
+├── api: Go binary + openapi.json + SDKs
+├── spa (with ssr): Go binary + //go:embed client assets
+├── spa (--no-ssr): static dist/ (HTML + JS + CSS)
+├── mvc: single Go binary + //go:embed everything
+└── mobile: .apk/.aab + .ipa/.xcframework
+
+text
+
+## Stage 1 — Discovery
+
+- Scan `components/**/*.gtx`, `pages/**/*.gtx`
+- Resolve platform overrides (`.web.gtx`, `.android.gtx`, `.ios.gtx`)
+- Parse `.gtx` into AST nodes (`ScriptBlock`, `TemplateBlock`, `StyleBlock`, `MetaBlock`)
+- Enforce structural invariants (`GTX101`–`GTX110`)
+- Discover `routes.go` per app
+- Build component manifest
+
+## Stage 2 — Go SSR codegen
+
+For `mvc`, and for `spa` with SSR enabled:
+- Lift top-level declarations into instance structs
+- Generate `io.Writer` HTML streaming
+- Generate state serialization `<script>` tags
+- Emit `//go:embed` directives
+
+## Stage 3 — TypeScript compilation (tsgo)
+
+- Build in-memory VFS from real `.ts` + generated `.gtx` virtual `.ts` files
+- Register content mappers for `.gtx` virtual files
+- Append `__gtxTemplateCheck()` to each virtual `.ts` for template type-checking
+- tsgo type-checks, emits ES2026 in memory
+
+## Stage 3b — Go→JS transpilation
+
+- Parse `<script type="go">` with `go/parser`
+- Type-check against subset
+- Emit ESM importing from `@framework/gtx-runtime`
+- Source maps back to `.gtx` spans
+- See [08-go-to-js-transpiler.md](08-go-to-js-transpiler.md)
+
+## Stage 4 — Mobile codegen
+
+- Go C-ABI core library (Android NDK / Apple XCFramework)
+- Native view bridge (Android View / UIView)
+- Gradle / Xcode packaging
+
+## Stage 5 — esbuild bundling
+
+- Entry point per route / per island
+- `.gtx` loader plugin
+- Scoped CSS extraction
+- Hashed output naming
+- Source maps
+
+## Stage 6 — Packaging
+
+- `api`: Go binary + `openapi.json` + typed SDKs
+- `spa`: static `dist/` OR Go binary with `//go:embed`
+- `mvc`: single Go binary with `//go:embed`
+- `mobile`: signed APK / IPA
+
+## Asset manifest
+
+Generated at `.gtx/gen/manifest.go` for `mvc`:
+
+```go
+var Assets = map[string]Asset{
+  "app.js":    { Path: ".gtx/dist/app-a1b2c3.js",    Size: 45120, Hash: "sha256:..." },
+  "app.css":   { Path: ".gtx/dist/app-a1b2c3.css",   Size: 8192,  Hash: "sha256:..." },
+  "routes":    { ... },
+  "islands":   { ... },
+}
+Embedded via //go:embed into the final binary.
+
+text
+
+---
+
+## `specs/15-project-structure.md`
+
+```markdown
+# 15 — Project Structure
+
+## Standard layout
+myapp/
+├── gtx.mod # Module manifest
+├── gtx.lock # Resolved dependencies
+├── .gtx/ # Compiler output (gitignored)
+│ ├── gen/ # Generated Go code
+│ ├── virtual/ # Virtual .ts for tsgo
+│ ├── dist/ # Bundled JS + CSS
+│ └── mobile/ # Android / iOS packaging
+├── components/ # Auto-registered UI components
+│ └── ui/
+│ ├── tab-button.gtx # Universal
+│ ├── tab-button.web.gtx # Web override
+│ ├── tab-button.android.gtx # Android override
+│ └── tab-button.ios.gtx # iOS override
+├── pages/ # Route-bound pages
+│ ├── root-layout.gtx
+│ ├── root-error-page.gtx
+│ └── home-page.gtx
+├── packages/ # Feature modules
+│ └── users/
+│ ├── pages/
+│ │ ├── user-layout.gtx
+│ │ └── user-detail-page.gtx
+│ ├── handlers.go # Typed REST API endpoints
+│ └── routes.go # Exported router.Node
+├── lib/ # Plain Go/TS modules
+│ ├── types/ # Domain types (shared with backend)
+│ ├── api/ # HTTP client wrappers
+│ ├── services/ # Injectable services
+│ └── utils/ # Pure helpers
+├── server/ # Backend (if separate)
+└── apps/ # Deployable app targets
+├── api/ # Mode: api
+│ ├── main.go
+│ └── routes.go
+├── web/ # Mode: mvc
+│ ├── main.go
+│ └── routes.go
+├── portal/ # Mode: spa
+│ └── routes.go
+└── mobile/ # Mode: mobile
+└── routes.go
+
+text
+
+## Role rules
+
+| Path | Role | Auto-registered as tag? | May use `<meta>`? |
+|---|---|---|---|
+| `components/**/*.gtx` | Component | ✅ PascalCase | ❌ |
+| `pages/**/*.gtx` | Page | ❌ (via routes.go) | ✅ |
+| `packages/<f>/pages/*.gtx` | Page | ❌ (via routes.go) | ✅ |
+| `apps/<a>/routes.go` | Route tree | — | — |
+| `lib/**/*.go`, `lib/**/*.ts` | Plain modules | — | — |
+
+## Kebab-case to PascalCase
+
+| File | Tag |
+|---|---|
+| `tab.gtx` | `<Tab>` |
+| `tab-panel.gtx` | `<TabPanel>` |
+| `user-profile-card.gtx` | `<UserProfileCard>` |
+
+## Platform overrides
+
+`.web.gtx`, `.android.gtx`, `.ios.gtx` override the default on the respective platform. Interface must match — see [16-platform-overrides.md](16-platform-overrides.md).
+
+## `.gtx/` directory
+
+Compiler-owned. Add to `.gitignore`:
+.gtx/gen/
+.gtx/virtual/
+.gtx/dist/
+.gtx/mobile/
+
+text
+
+## `lib/` conventions
+
+### `lib/types/` — domain types
+
+```go
+// lib/types/user.go
+package types
+
+type User struct {
+  ID    string `json:"id"`
+  Email string `json:"email"`
+  Name  string `json:"name"`
+}
+typescript
+// lib/types/user.gen.d.ts (generated by gtx)
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+}
+lib/api/ — HTTP client wrappers
+go
+// lib/api/users.go
+package api
+
+import "framework/gtx"
+
+func GetUser(id string) (*types.User, error) {
+  return gtx.FetchJSON[*types.User]("/api/users/" + id)
+}
+typescript
+// lib/api/users.ts
+export async function getUser(id: string): Promise<User> {
+  const res = await fetch(`/api/users/${id}`);
+  return res.json();
+}
+lib/services/ — injectables
+go
+// lib/services/auth.go
+package services
+import "framework/gtx"
+type AuthService struct { /* ... */ }
+var AuthToken = gtx.CreateContext[*AuthService]("auth")
+typescript
+// lib/services/auth.ts
+import { createContext } from '@framework/core';
+export class AuthService { /* ... */ }
+export const AuthToken = createContext<AuthService>('auth');
+Route manifest generation
+gtx build walks routes.go, generates typed route descriptors, and validates page component existence. Missing page: GTX110.
+
+text
+
+---
+
+## `specs/16-platform-overrides.md`
+
+```markdown
+# 16 — Platform Overrides
+
+## Rules
+
+A `.gtx` component may provide platform-specific implementations:
+
+- `tab-button.gtx` — default (used on all platforms)
+- `tab-button.web.gtx` — Web override (`spa`, `mvc`)
+- `tab-button.android.gtx` — Android override (`mobile` / `--platform=android`)
+- `tab-button.ios.gtx` — iOS override (`mobile` / `--platform=ios`)
+
+At compile time, the appropriate file is resolved based on the target platform.
+
+## Interface equality (mandatory)
+
+Platform overrides **must** have identical interface to the default:
+
+- Same `input.required` / `input` set (names and types)
+- Same `output` set (names and types)
+- Same `<yield />` arity (0, 1, N, or named set)
+- Same behavior contract for events
+
+Mismatch: `GTX002`.
+
+## Example
+
+### Default — `components/tab-button.gtx`
+
+```gtx
+<script type="ts">
+import { input, inject, computed } from '@framework/core';
+import { TABS_CTX } from '../lib/services/tabs';
+
+const id = input.required<string>();
+const ctx = inject(TABS_CTX);
+const selected = computed(() => ctx.active() === id());
+
+function selectTab() { ctx.select(id()); }
+</script>
+
+<template>
+  <button [class.active]="selected()" (click)="selectTab()">
+    <yield />
+  </button>
+</template>
+
+<style>
+  button { padding: 8px 16px; }
+  button.active { font-weight: 600; }
+</style>
+Web override — components/tab-button.web.gtx
+gtx
+<script type="ts">
+import { input, inject, computed } from '@framework/core';
+import { TABS_CTX } from '../lib/services/tabs';
+
+const id = input.required<string>();
+const ctx = inject(TABS_CTX);
+const selected = computed(() => ctx.active() === id());
+
+function selectTab() { ctx.select(id()); }
+</script>
+
+<template>
+  <button type="button" [class.active]="selected()" [attr.aria-selected]="selected()" (click)="selectTab()">
+    <yield />
+  </button>
+</template>
+
+<style>
+  button {
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+  }
+  button.active {
+    font-weight: 600;
+    border-bottom-color: var(--color-accent, #2563eb);
+  }
+</style>
+Same inputs (id), same yields (one), same behavior (emits selectTab). Different rendering.
+
+Android override — components/tab-button.android.gtx
+gtx
+<script type="go">
+import "framework/gtx"
+
+var id = gtx.InputRequired[string]()
+var ctx = gtx.Inject(TabsCtx)
+var selected = gtx.Computed(func() bool { return ctx.Active.Get() == id() })
+
+func selectTab() { ctx.Select(id()) }
+</script>
+
+<template>
+  <Button [style.fontWeight]="selected() ? 'bold' : 'normal'" (press)="selectTab()">
+    <yield />
+  </Button>
+</template>
+Same interface, native primitives.
+
+Diagnostics
+Code	Meaning
+GTX002	Override interface mismatch (input, output, or yield arity differ)
+GTX108	Override yield binding mismatch
+Rule of thumb
+Platform overrides should be rare. Prefer a single component using @framework/ui primitives (<View>, <Text>, <Button>, <TextInput>) that compile to semantic HTML on Web and native views on Mobile. Override only when a platform's idiom is genuinely different (e.g., tab bar on iOS vs. horizontal tabs on Web).
+
+text
+
+---
+
+## `specs/17-backend-boundary.md`
+
+```markdown
+# 17 — Backend Boundary
+
+The following decisions are **deferred** to the backend round.
+
+## Deferred topics
+
+1. **`routes.go` DSL final shape** — the DSL is sketched (`router.Define`, `router.Get`, `router.Layout`, `router.Group`, `router.Api`, `router.Mount`, `router.Use`, `router.ErrorBoundary`, `router.WithConfig`, `router.MobileStack`, `router.MobileTabs`). Need to lock:
+   - Middleware composition semantics
+   - Route guards
+   - Redirect/error handling
+
+2. **`load()` server semantics** — where it lives, how it's registered, lifecycle
+3. **`action()` server semantics** — form POST handling, content negotiation, response shapes
+4. **Hybrid delta protocol** — `Accept: application/vnd.gtx-data+json` / `text/vnd.gtx-fragment+html` — fragment selection, delta shape, versioning
+5. **Streaming SSR** — out-of-order streaming, suspense boundaries, error boundaries
+6. **OpenAPI 3.1 generation** — schema derivation from Go types, validation tags, response schemas
+7. **Typed SDK generation** — Go, TypeScript clients for every `router.Api` endpoint
+8. **Middleware composition** — order, context propagation, guards, cancellation
+9. **Server state serialization contract** — which types serialize, `gtx.NoSerialize`, hydration order
+10. **API mode boundary** — how `.gtx` page in mvc calls an API handler (`fetch` vs. action dispatch)
+11. **Database conventions** — `lib/db/*.go` shape, interaction with signals
+12. **Authentication / sessions** — `ctx.Session()`, `RequireAuth` middleware semantics
+13. **Mobile packaging details** — Android Gradle, iOS Xcode, code signing
+14. **Testing framework** — Go `testing` for Go, Playwright for client, end-to-end harness
+
+---
+
